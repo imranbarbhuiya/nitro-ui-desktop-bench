@@ -199,10 +199,10 @@ const mountContentLayout = {
   width: 1100,
   flexDirection: 'column' as const,
 }
-// One native text view per row, like the other apps (single-line labels centre vertically).
 const mountItemLayout = {
   width: 1100,
   height: 28,
+  justifyContent: 'center' as const,
   paddingHorizontal: 16,
 }
 
@@ -301,16 +301,11 @@ const MountedScroll = memo(function MountedScroll() {
     >
       <ScrollViewContent style={mountContentStyle} layout={mountContentLayout}>
         {MOUNT_LABELS.map((label, idx) => (
-          <Text
-            key={idx}
-            layout={mountItemLayout}
-            fontSize={13}
-            fontWeight="regular"
-            color={0x111827ff}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
+          <View key={idx} layout={mountItemLayout}>
+            <Text fontSize={13} fontWeight="regular" color={0x111827ff} numberOfLines={1}>
+              {label}
+            </Text>
+          </View>
         ))}
       </ScrollViewContent>
     </ScrollView>
