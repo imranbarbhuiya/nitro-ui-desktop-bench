@@ -37,7 +37,7 @@ MSG
 fi
 
 cd "$GPUI_DIR"
-cargo build --release -j 4 "${CARGO_EXTRA_ARGS[@]}"
+cargo build --release -j 4 ${CARGO_EXTRA_ARGS[@]+"${CARGO_EXTRA_ARGS[@]}"}
 
 rm -rf "$FINAL_APP"
 mkdir -p "$FINAL_APP/Contents/MacOS"
