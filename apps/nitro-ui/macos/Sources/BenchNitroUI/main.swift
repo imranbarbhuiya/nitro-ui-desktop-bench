@@ -203,6 +203,39 @@ private func waitForConditionThenPresent(
 }
 
 @MainActor
+private func findFirstRowTitle(in root: NSView) -> String? {
+  if root.accessibilityRole() == .row {
+    if let title = findFirstStaticText(in: root) {
+      return title
+    }
+  }
+  for sub in root.subviews {
+    if let found = findFirstRowTitle(in: sub) {
+      return found
+    }
+  }
+  return nil
+}
+
+@MainActor
+private func findFirstStaticText(in root: NSView) -> String? {
+  if root.accessibilityRole() == .staticText {
+    if let val = root.accessibilityValue() as? String, !val.isEmpty {
+      return val
+    }
+    if let lbl = root.accessibilityLabel(), !lbl.isEmpty {
+      return lbl
+    }
+  }
+  for sub in root.subviews {
+    if let found = findFirstStaticText(in: sub) {
+      return found
+    }
+  }
+  return nil
+}
+
+@MainActor
 private func findButton(accessibilityLabel target: String, in root: NSView) -> NSButton? {
   if let btn = root as? NSButton, btn.accessibilityLabel() == target {
     return btn
@@ -290,12 +323,14 @@ final class AppDelegate: NitroUIAppDelegate {
         waitForPresentedFrame(in: rootView) { ts in
           let m = NitroListDiagnostics.inspect(in: rootView).first
           let visCount = m?.visibleRange?.count ?? m?.activeCellCount ?? 0
+          let row0Title = findFirstRowTitle(in: rootView) ?? ""
           self.reporter.emit([
             "event": "first_frame",
             "ts_ns": ts,
             "framework": "nitro-ui",
             "row_count": m?.totalItemCount ?? 0,
             "visible_rows": visCount,
+            "row0_title": row0Title,
           ])
           self.startConfiguredMode(in: rootView)
         }

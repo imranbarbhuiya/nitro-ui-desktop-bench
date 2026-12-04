@@ -164,7 +164,7 @@ public struct BenchConfig {
             screenshotPath: env["BENCH_SCREENSHOT_PATH"] ?? "screenshot.png",
             burnMs: Double(env["BENCH_BURN_MS"] ?? "") ?? 0.0,
             holdMs: Int(env["BENCH_HOLD_MS"] ?? "") ?? 300,
-            swiftUIImpl: env["SWIFTUI_IMPL"] ?? "lazyvstack",
+            swiftUIImpl: env["SWIFTUI_IMPL"] ?? "list",
             noActivate: env["BENCH_NO_ACTIVATE"] == "1"
         )
     }

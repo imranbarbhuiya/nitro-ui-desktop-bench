@@ -10,13 +10,18 @@
   },
   "apps": {
     "appkit": {
-      "framework": "AppKit (NSTableView)",
+      "framework": "AppKit (view-based NSTableView + NSTableCellView)",
       "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)"
     },
-    "swiftui": {
+    "swiftui-list": {
+      "framework": "SwiftUI (List, NSTableView-backed)",
+      "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)",
+      "note": "Primary list container per Apple SwiftUI documentation (SWIFTUI_IMPL=list)"
+    },
+    "swiftui-lazyvstack": {
       "framework": "SwiftUI (ScrollView + LazyVStack)",
       "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)",
-      "alternative_tested": "List (backed by NSTableView, via SWIFTUI_IMPL=list)"
+      "note": "Lazy scrollable stack container reported alongside List (SWIFTUI_IMPL=lazyvstack)"
     },
     "nitro-ui": {
       "nitro-ui-macos": "0.0.2",
@@ -34,19 +39,20 @@
       "react-dom": "19.3.1",
       "@tanstack/react-virtual": "3.14.32",
       "vite": "8.4.1",
-      "packaging": "asar=true, sandbox=true, contextIsolation=true, nodeIntegration=false"
+      "packaging": "asar=true, sandbox=true, contextIsolation=true, nodeIntegration=false, devTools=false"
     },
     "tauri": {
       "tauri": "2.13.0",
       "tauri-build": "2.8.0",
       "wry": "0.58.2",
       "tao": "0.38.0",
-      "web_bundle": "shared with electron (React 19.3.1 + @tanstack/react-virtual 3.14.32 + Vite 8.4.1)",
+      "web_bundle": "shared Vite 8.4.1 bundle (identical to electron and electrobun)",
       "release_profile": "opt-level=s, lto=true, codegen-units=1, panic=abort, strip=true"
     },
     "gpui": {
       "gpui": "0.2.2",
-      "features": "font-kit, runtime_shaders (no MetalToolchain component installed)",
+      "default_features": "font-kit (precompiled Metal shaders; requires Xcode MetalToolchain)",
+      "optional_fallback": "runtime-shaders (opt-in via GPUI_ALLOW_RUNTIME_SHADERS=1; labeled [runtime_shaders] in output)",
       "release_profile": "opt-level=3, lto=thin, codegen-units=1, strip=true"
     },
     "electrobun": {
@@ -54,8 +60,8 @@
       "hutch": "0.31.0",
       "bundled_bun": "1.4.4",
       "renderer": "native (system WKWebView, bundleCEF=false)",
-      "web_bundle": "shared with electron & tauri",
-      "note": "stable build produces a 32 MB zstd self-extractor stub that expands to 104 MB installed .app on first run"
+      "web_bundle": "shared Vite 8.4.1 bundle (identical to electron and tauri)",
+      "note": "stable build produces a 32.3 MB zstd self-extractor stub that expands to 92.0 MB installed .app on first launch"
     }
   }
 }

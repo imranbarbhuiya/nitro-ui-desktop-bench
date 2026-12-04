@@ -64,7 +64,8 @@ app.whenReady().then(() => {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
+      devTools: false,
+      backgroundThrottling: !noActivate,
     },
   })
 

@@ -218,7 +218,7 @@ final class SwiftUIBenchDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Desktop Bench (swiftui)"
+        window.title = useLazyVStack ? "Desktop Bench (swiftui-lazyvstack)" : "Desktop Bench (swiftui-list)"
         window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = .white
         window.isReleasedWhenClosed = false
