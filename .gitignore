@@ -1,4 +1,6 @@
 .DS_Store
+__pycache__/
+*.pyc
 node_modules/
 target/
 build/
@@ -9,8 +11,9 @@ dist/
 *.zip
 *.app/
 *.log
-results/full/
-results/tmp/
+results/*/
+!results/smoke/
+!results/smoke/**
 apps/web/dist/
 apps/electron/out/
 apps/tauri/src-tauri/target/

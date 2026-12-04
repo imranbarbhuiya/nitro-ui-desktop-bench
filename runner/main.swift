@@ -378,10 +378,104 @@ private func thermalStateName(_ state: ProcessInfo.ThermalState) -> String {
     }
 }
 
-private func loadAverage1m() -> Double {
+private func loadAverages() -> (m1: Double, m5: Double, m15: Double) {
     var avg = [Double](repeating: 0, count: 3)
     let got = getloadavg(&avg, 3)
-    return got > 0 ? avg[0] : -1
+    return (
+        got > 0 ? avg[0] : -1,
+        got > 1 ? avg[1] : -1,
+        got > 2 ? avg[2] : -1
+    )
+}
+
+private func loadAverage1m() -> Double {
+    loadAverages().m1
+}
+
+private func readPlistString(appPath: String, key: String) -> String? {
+    let plistPath = "\(appPath)/Contents/Info.plist"
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: plistPath)),
+          let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    else { return nil }
+    return dict[key] as? String
+}
+
+private func readPlistUInt64(appPath: String, key: String) -> UInt64? {
+    let plistPath = "\(appPath)/Contents/Info.plist"
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: plistPath)),
+          let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    else { return nil }
+    if let n = dict[key] as? NSNumber { return n.uint64Value }
+    return nil
+}
+
+private func probeLiveToolchains() -> [String: String] {
+    var out: [String: String] = [:]
+    let env = ProcessInfo.processInfo.environment
+    func firstLine(_ exe: String, _ args: [String]) -> String? {
+        let r = runCapture(exe, args, env: env)
+        guard r.exitCode == 0 else { return nil }
+        let line = r.stdout.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (line?.isEmpty == false) ? line : nil
+    }
+    func viaEnv(_ cmd: String, _ args: [String]) -> String? {
+        firstLine("/usr/bin/env", [cmd] + args)
+    }
+    let xc = runCapture("/usr/bin/xcodebuild", ["-version"], env: env)
+    if xc.exitCode == 0 {
+        let lines = xc.stdout.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if lines.count >= 2 {
+            let ver = lines[0].replacingOccurrences(of: "Xcode ", with: "")
+            let build = lines[1].replacingOccurrences(of: "Build version ", with: "")
+            out["xcode"] = "\(ver) (\(build))"
+        } else if let l0 = lines.first {
+            out["xcode"] = l0
+        }
+    }
+    if let sw = firstLine("/usr/bin/swift", ["--version"]) {
+        if let range = sw.range(of: "Apple Swift version ") {
+            out["swift"] = String(sw[range.upperBound...])
+        } else {
+            out["swift"] = sw
+        }
+    }
+    if let rs = viaEnv("rustc", ["--version"]) {
+        out["rustc"] = rs.replacingOccurrences(of: "rustc ", with: "")
+    }
+    if let cg = viaEnv("cargo", ["--version"]) {
+        out["cargo"] = cg.replacingOccurrences(of: "cargo ", with: "")
+    }
+    if let bn = viaEnv("bun", ["--version"]) { out["bun"] = bn }
+    if let nd = viaEnv("node", ["--version"]) { out["node"] = nd.trimmingCharacters(in: CharacterSet(charactersIn: "v")) }
+    if let np = viaEnv("npm", ["--version"]) { out["npm"] = np }
+    let metal = runCapture("/usr/bin/xcrun", ["metal", "--version"], env: env)
+    out["metal_toolchain"] = (metal.exitCode == 0) ? "installed" : "missing"
+    return out
+}
+
+private func computeWebDistHashes(repoRoot: String) -> [String: String] {
+    let distDir = "\(repoRoot)/apps/web/dist"
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: distDir),
+          let en = fm.enumerator(atPath: distDir)
+    else { return [:] }
+    var files: [String] = []
+    while let rel = en.nextObject() as? String {
+        var isDir: ObjCBool = false
+        let full = "\(distDir)/\(rel)"
+        if fm.fileExists(atPath: full, isDirectory: &isDir), !isDir.boolValue {
+            files.append(rel)
+        }
+    }
+    files.sort()
+    var hashes: [String: String] = [:]
+    for rel in files {
+        let res = runCapture("/usr/bin/shasum", ["-a", "256", "\(distDir)/\(rel)"])
+        if res.exitCode == 0, let digest = res.stdout.split(whereSeparator: \.isWhitespace).first {
+            hashes[rel] = String(digest)
+        }
+    }
+    return hashes
 }
 
 // MARK: - Subprocess helpers
@@ -593,13 +687,16 @@ private struct AppSpec {
 
 private let kKnownApps: [AppSpec] = [
     AppSpec(id: "appkit", bundleName: "BenchAppKit.app", executableName: "BenchAppKit", extraEnv: [:]),
-    AppSpec(id: "swiftui", bundleName: "BenchSwiftUI.app", executableName: "BenchSwiftUI", extraEnv: [:]),
+    AppSpec(id: "swiftui-list", bundleName: "BenchSwiftUI.app", executableName: "BenchSwiftUI", extraEnv: ["SWIFTUI_IMPL": "list"]),
+    AppSpec(id: "swiftui-lazyvstack", bundleName: "BenchSwiftUI.app", executableName: "BenchSwiftUI", extraEnv: ["SWIFTUI_IMPL": "lazyvstack"]),
     AppSpec(id: "nitro-ui", bundleName: "BenchNitroUI.app", executableName: "BenchNitroUI", extraEnv: [:]),
     AppSpec(id: "electron", bundleName: "BenchElectron.app", executableName: "BenchElectron", extraEnv: [:]),
     AppSpec(id: "tauri", bundleName: "BenchTauri.app", executableName: "BenchTauri", extraEnv: [:]),
     AppSpec(id: "gpui", bundleName: "BenchGPUI.app", executableName: "BenchGPUI", extraEnv: [:]),
     AppSpec(id: "electrobun", bundleName: "BenchElectrobun.app", executableName: "launcher", extraEnv: [:]),
 ]
+
+private let kExpectedRow0Title = "Elena Meyer — Event Loop #0"
 
 // MARK: - CLI options
 
@@ -625,6 +722,9 @@ private struct RunnerOptions {
     var burnMs: Double = 0.0
     var waitTimeoutS: Double = 120.0
     var extraEnv: [String: String] = [:]
+    var bannerLabel: String? = nil
+    var verifyComplete: Bool = false
+    var unsupportedApps: [String: String] = [:]
 
     static func parse(repoRoot: String) -> RunnerOptions {
         var opts = RunnerOptions(
@@ -677,7 +777,16 @@ private struct RunnerOptions {
                     if !sawOut { opts.outDir = "\(repoRoot)/results/smoke" }
                 }
             case "--apps":
-                opts.selectedApps = nextVal().split(separator: ",").map(String.init)
+                var expanded: [String] = []
+                for token in nextVal().split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                    if token == "swiftui" {
+                        expanded.append("swiftui-list")
+                        expanded.append("swiftui-lazyvstack")
+                    } else if !token.isEmpty {
+                        expanded.append(token)
+                    }
+                }
+                opts.selectedApps = expanded
             case "--apps-dir":
                 opts.appsDir = nextVal()
             case "--out":
@@ -720,11 +829,24 @@ private struct RunnerOptions {
                     let v = String(kv[kv.index(after: eq)...])
                     opts.extraEnv[k] = v
                 }
+            case "--label":
+                opts.bannerLabel = nextVal()
+            case "--verify":
+                opts.verifyComplete = true
+            case "--mark-unsupported":
+                let raw = nextVal()
+                if let colon = raw.firstIndex(of: ":") {
+                    let k = String(raw[..<colon])
+                    let v = String(raw[raw.index(after: colon)...])
+                    opts.unsupportedApps[k] = v
+                } else {
+                    opts.unsupportedApps[raw] = "unsupported in this environment"
+                }
             case "--help", "-h":
                 print("""
                 Usage: bench-runner [options]
                   --profile smoke|full       Preset durations and counts (default: smoke)
-                  --apps a,b,c               Comma-separated app IDs to run
+                  --apps a,b,c               Comma-separated app IDs ('swiftui' expands to swiftui-list,swiftui-lazyvstack)
                   --apps-dir <dir>           Directory containing .app bundles
                   --out <dir>                Output directory for JSON and summary.md
                   --startup-runs <n>         Warm-start runs per app (first is dropped)
@@ -742,6 +864,9 @@ private struct RunnerOptions {
                   --strict-preflight         Require thermal nominal, low load, AC power, unlocked
                   --relax-preflight          Record preflight warnings without blocking
                   --allow-occluded           Keep samples when window is partially covered
+                  --label <text>             Banner label stored in meta.json and summary.md
+                  --verify                   Exit non-zero if any tested app fails launch, row-0 check, or any metric
+                  --mark-unsupported id:msg  Record an app as unsupported without running it
                   --env KEY=VALUE            Extra environment variable passed to apps
                 """)
                 exit(0)
@@ -763,6 +888,7 @@ private struct SizeSample: Codable {
     let appApparentBytes: UInt64
     let appDiskBytes: UInt64
     let zipBytes: UInt64
+    let stubDiskBytes: UInt64?
 }
 
 private struct StartupSample: Codable {
@@ -888,12 +1014,16 @@ private func measureAppSize(spec: AppSpec, appsDir: String, tmpDir: String) -> S
     _ = runCapture("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", appPath, zipPath])
     let zipSize = (try? FileManager.default.attributesOfItem(atPath: zipPath)[.size] as? UInt64) ?? 0
     try? FileManager.default.removeItem(atPath: zipPath)
+    let stubBytes: UInt64? = (spec.id == "electrobun")
+        ? readPlistUInt64(appPath: appPath, key: "BenchElectrobunStubBytes")
+        : nil
     return SizeSample(
         app: spec.id,
         bundleName: spec.bundleName,
         appApparentBytes: directoryApparentBytes(at: URL(fileURLWithPath: appPath)),
         appDiskBytes: directoryDiskBytes(at: appPath),
-        zipBytes: zipSize
+        zipBytes: zipSize,
+        stubDiskBytes: stubBytes
     )
 }
 
@@ -1795,7 +1925,8 @@ private func checkPreflight(opts: RunnerOptions, ncpu: Int) -> [String: Any] {
     while true {
         warnings = []
         let thermal = ProcessInfo.processInfo.thermalState
-        let load1 = loadAverage1m()
+        let loads = loadAverages()
+        let load1 = loads.m1
         let awake = isDisplayAwake()
         let unlocked = isScreenUnlocked()
         let power = powerSourceType()
@@ -1818,7 +1949,9 @@ private func checkPreflight(opts: RunnerOptions, ncpu: Int) -> [String: Any] {
             }
             return [
                 "thermal_state": thermalStateName(thermal),
-                "load_1m": load1,
+                "load_1m": loads.m1,
+                "load_5m": loads.m5,
+                "load_15m": loads.m15,
                 "load_threshold": maxLoad,
                 "display_awake": awake,
                 "screen_unlocked": unlocked,
@@ -1841,15 +1974,35 @@ try? fm.createDirectory(atPath: rawDir, withIntermediateDirectories: true)
 try? fm.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
 defer { try? fm.removeItem(atPath: tmpDir) }
 
-private let apps: [AppSpec] = kKnownApps.filter { spec in
+private let requestedSpecs: [AppSpec] = kKnownApps.filter { spec in
     if let sel = opts.selectedApps, !sel.contains(spec.id) { return false }
+    if opts.unsupportedApps[spec.id] != nil { return true }
     let exe = "\(opts.appsDir)/\(spec.bundleName)/Contents/MacOS/\(spec.executableName)"
     return fm.isExecutableFile(atPath: exe)
 }
 
+private let apps: [AppSpec] = requestedSpecs.filter { opts.unsupportedApps[$0.id] == nil }
+
 guard !apps.isEmpty else {
     fputs("No built .app bundles found in \(opts.appsDir). Build apps first.\n", stderr)
     exit(1)
+}
+
+private let gpuiAppPath = "\(opts.appsDir)/BenchGPUI.app"
+private let gpuiShaderMode: String = {
+    if fm.fileExists(atPath: gpuiAppPath) {
+        return readPlistString(appPath: gpuiAppPath, key: "BenchGPUIShaderMode") ?? "unknown"
+    }
+    return "not_built"
+}()
+
+private func displayLabel(for appId: String) -> String {
+    switch appId {
+    case "gpui":
+        return gpuiShaderMode == "runtime_shaders" ? "gpui [runtime_shaders]" : "gpui"
+    default:
+        return appId
+    }
 }
 
 // Machine metadata (no user/local filesystem paths recorded!)
@@ -1876,12 +2029,17 @@ if let w = preflight["warnings"] as? [String], !w.isEmpty {
 }
 
 let versionsJson = readJsonDict(at: "\(repoRoot)/spec/versions.json") ?? [:]
+let liveToolchains = probeLiveToolchains()
+let webDistHashes = computeWebDistHashes(repoRoot: repoRoot)
 let runTimestamp = ISO8601DateFormatter().string(from: Date())
 
-let meta: [String: Any] = [
+var meta: [String: Any] = [
     "timestamp": runTimestamp,
     "profile": opts.profile,
-    "apps": apps.map(\.id),
+    "apps": requestedSpecs.map(\.id),
+    "gpui_shader_mode": gpuiShaderMode,
+    "unsupported_apps": opts.unsupportedApps,
+    "web_bundle_sha256": webDistHashes,
     "machine": [
         "model": model,
         "arch": arch,
@@ -1918,8 +2076,12 @@ let meta: [String: Any] = [
     "preflight": preflight,
     "responsibility_api_available": gResponsibilityFn != nil,
     "responsibility_disclaim_available": gResponsibilityDisclaimFn != nil,
+    "host_toolchains": liveToolchains,
     "versions": versionsJson,
 ]
+if let banner = opts.bannerLabel, !banner.isEmpty {
+    meta["banner_label"] = banner
+}
 
 if let metaData = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys]) {
     try? metaData.write(to: URL(fileURLWithPath: "\(opts.outDir)/meta.json"))
@@ -2010,6 +2172,11 @@ for round in 0..<opts.rounds {
 
 private struct AppSummary: Codable {
     let app: String
+    let displayLabel: String
+    let unsupported: Bool
+    let unsupportedReason: String?
+    let row0Verified: Bool
+    let row0TitleObserved: String?
     let size: SizeSample?
     let warmStartFirstFrameMs: DistStats?
     let warmStartCgWindowMs: DistStats?
@@ -2055,10 +2222,69 @@ private struct AppSummary: Codable {
 private let mbDiv = 1024.0 * 1024.0
 private var summaries: [AppSummary] = []
 
-for spec in apps {
+for spec in requestedSpecs {
+    if let reason = opts.unsupportedApps[spec.id] {
+        summaries.append(AppSummary(
+            app: spec.id,
+            displayLabel: displayLabel(for: spec.id),
+            unsupported: true,
+            unsupportedReason: reason,
+            row0Verified: false,
+            row0TitleObserved: nil,
+            size: fm.fileExists(atPath: "\(opts.appsDir)/\(spec.bundleName)")
+                ? measureAppSize(spec: spec, appsDir: opts.appsDir, tmpDir: tmpDir)
+                : nil,
+            warmStartFirstFrameMs: nil,
+            warmStartCgWindowMs: nil,
+            warmStartAborted: 0,
+            memBaselineFootprintMB: nil,
+            memAfterScrollFootprintMB: nil,
+            memPostScrollFootprintMB: nil,
+            memBaselineRssMB: nil,
+            memAfterScrollRssMB: nil,
+            memPostScrollRssMB: nil,
+            memProcessCount: nil,
+            memFootprintToolMB: nil,
+            memProcessNames: [],
+            unattributedHelperCount: 0,
+            windowServerDeltaAfterScrollMB: nil,
+            windowServerDeltaPostScrollMB: nil,
+            idleCpuMs: nil,
+            scrollCpuMs: nil,
+            scrollP50Ms: nil,
+            scrollP95Ms: nil,
+            scrollP99Ms: nil,
+            scrollMaxMs: nil,
+            scrollOver15xCount: nil,
+            scrollEffectiveFps: nil,
+            scrollBlankRowsSupported: nil,
+            scrollBlankRowFramesTotal: 0,
+            lifecycleValidN: 0,
+            lifecycleAbortedN: 0,
+            xctraceHitchRatioMsPerS: nil,
+            xctraceHitchCountTotal: nil,
+            xctraceNote: nil,
+            updateCpuMs: nil,
+            updateCpuPer1kMs: nil,
+            updateCountMedian: nil,
+            updateP50Ms: nil,
+            updateP95Ms: nil,
+            updateP99Ms: nil,
+            updateValidN: 0,
+            mountMs: nil,
+            unmountMs: nil
+        ))
+        continue
+    }
+
     let sz = sizeSamples.first { $0.app == spec.id }
+    let stAllOk = startupSamples.filter { $0.app == spec.id && !$0.aborted }
     let stValid = startupSamples.filter { $0.app == spec.id && !$0.droppedWarmup && !$0.aborted }
     let stAbort = startupSamples.filter { $0.app == spec.id && !$0.droppedWarmup && $0.aborted }.count
+    let observedRow0 = stAllOk.compactMap(\.row0Title).first { !$0.isEmpty }
+    let row0Ok = stAllOk.contains {
+        $0.rowCount == 100_000 && ($0.visibleRows ?? 0) > 0 && $0.row0Title == kExpectedRow0Title
+    }
 
     let lfAll = lifecycleSamples.filter { $0.app == spec.id }
     let lfValid = lfAll.filter { !$0.aborted }
@@ -2083,6 +2309,11 @@ for spec in apps {
 
     summaries.append(AppSummary(
         app: spec.id,
+        displayLabel: displayLabel(for: spec.id),
+        unsupported: false,
+        unsupportedReason: nil,
+        row0Verified: row0Ok,
+        row0TitleObserved: observedRow0,
         size: sz,
         warmStartFirstFrameMs: computeStats(stValid.compactMap(\.firstFrameMs)),
         warmStartCgWindowMs: computeStats(stValid.compactMap(\.cgWindowMs)),
@@ -2128,27 +2359,53 @@ for spec in apps {
 
 writeJSON(summaries, to: "\(opts.outDir)/summary.json")
 
-var md = """
-# Benchmark Summary (`\(opts.profile)`)
+var md = "# Benchmark Summary (`\(opts.profile)`)\n\n"
+if let banner = opts.bannerLabel, !banner.isEmpty {
+    md += "> **\(banner)**\n\n"
+}
+if gpuiShaderMode == "runtime_shaders", requestedSpecs.contains(where: { $0.id == "gpui" }) {
+    md += "> **Note (`gpui [runtime_shaders]`)**: Built with the non-default `runtime_shaders` fallback because Xcode's `MetalToolchain` component was missing. Install it with `xcodebuild -downloadComponent MetalToolchain` for GPUI's default precompiled-shader build.\n\n"
+}
+if !opts.unsupportedApps.isEmpty {
+    for (id, reason) in opts.unsupportedApps.sorted(by: { $0.key < $1.key }) {
+        md += "> **Unsupported (`\(id)`)**: \(reason)\n\n"
+    }
+}
 
+let load1Str = String(format: "%.2f", (preflight["load_1m"] as? Double) ?? -1)
+let load5Str = String(format: "%.2f", (preflight["load_5m"] as? Double) ?? -1)
+let load15Str = String(format: "%.2f", (preflight["load_15m"] as? Double) ?? -1)
+
+md += """
 - **Timestamp**: `\(runTimestamp)`
 - **Machine**: `\(model)` · `\(cpuBrand)` (\(ncpu) cores, \(Int(round(Double(memBytes) / (1024*1024*1024)))) GB RAM, `\(arch)`)
 - **OS**: macOS `\(osVersion)` (`\(osBuild)`)
 - **Display**: `\(screenW)x\(screenH)` @ `\(Int(scale))x`, `\(maxFps) Hz` (refresh interval `\(String(format: "%.2f", refreshIntervalMs)) ms`, 1.5x threshold `\(String(format: "%.2f", refreshIntervalMs * 1.5)) ms`)
 - **Git commit**: `\(gitCommit.isEmpty ? "uncommitted" : gitCommit)\(gitDirty ? " (dirty)" : "")`
-- **Preflight**: thermal=`\(preflight["thermal_state"] ?? "?")`, load1m=`\(String(format: "%.2f", (preflight["load_1m"] as? Double) ?? -1))`, awake=`\(preflight["display_awake"] ?? "?")`, unlocked=`\(preflight["screen_unlocked"] ?? "?")`, power=`\(preflight["power_source"] ?? "?")`
+- **Preflight**: thermal=`\(preflight["thermal_state"] ?? "?")`, load=`\(load1Str) / \(load5Str) / \(load15Str)` (1/5/15m), awake=`\(preflight["display_awake"] ?? "?")`, unlocked=`\(preflight["screen_unlocked"] ?? "?")`, power=`\(preflight["power_source"] ?? "?")`
+- **Host toolchains**: Xcode `\(liveToolchains["xcode"] ?? "n/a")`, Swift `\(liveToolchains["swift"] ?? "n/a")`, Rust `\(liveToolchains["rustc"] ?? "n/a")`, Bun `\(liveToolchains["bun"] ?? "n/a")`, Node `\(liveToolchains["node"] ?? "n/a")`, MetalToolchain `\(liveToolchains["metal_toolchain"] ?? "n/a")`
 - **Parameters**: startup=\(opts.startupRuns) runs (drop 1st), rounds=\(opts.rounds), warmup=\(opts.warmupS)s, idle=\(opts.idleS)s, scroll=\(opts.scrollS)s @ \(Int(opts.scrollSpeed)) pt/s, cooldown=\(opts.cooldownS)s, update=\(opts.updateS)s, mount=\(opts.mountReps) reps (drop 1st)\(opts.burnMs > 0 ? ", **burn_ms=\(opts.burnMs) ms**" : "")
 
 ## A. Bundle Size
 
-| App | `.app` apparent | `.app` on disk (`du -sk`) | `.zip` (`ditto -c -k`) |
-| --- | ---: | ---: | ---: |
+| App | `.app` apparent | `.app` on disk (`du -sk`) | `.zip` (`ditto -c -k`) | Notes |
+| --- | ---: | ---: | ---: | --- |
 
 """
 
 for s in summaries {
     if let sz = s.size {
-        md += "| `\(s.app)` | \(fmtSize(sz.appApparentBytes)) | \(fmtSize(sz.appDiskBytes)) | \(fmtSize(sz.zipBytes)) |\n"
+        var note = ""
+        if s.app == "electrobun", let stub = sz.stubDiskBytes {
+            note = "Unpacked installed `.app` (pre-extraction zstd stub: \(fmtSize(stub)))"
+        } else if s.app == "gpui" && gpuiShaderMode == "runtime_shaders" {
+            note = "Non-default `runtime_shaders` build"
+        } else if s.app == "swiftui-list" || s.app == "swiftui-lazyvstack" {
+            note = "Shared `BenchSwiftUI.app` binary"
+        }
+        md += "| `\(s.displayLabel)` | \(fmtSize(sz.appApparentBytes)) | \(fmtSize(sz.appDiskBytes)) | \(fmtSize(sz.zipBytes)) | \(note) |\n"
+    } else if s.unsupported {
+        md += "| `\(s.displayLabel)` | _n/a_ | _n/a_ | _n/a_ | Unsupported: \(s.unsupportedReason ?? "") |\n"
     }
 }
 
@@ -2156,12 +2413,16 @@ md += """
 
 ## B. Warm Start (first run dropped)
 
-| App | First frame with rows (in-app) | First on-screen window (`CGWindowList`) | Aborted |
-| --- | ---: | ---: | ---: |
+| App | First frame with rows (in-app) | First on-screen window (`CGWindowList`) | Row 0 verified | Aborted |
+| --- | ---: | ---: | :---: | ---: |
 
 """
 for s in summaries {
-    md += "| `\(s.app)` | \(fmtDist(s.warmStartFirstFrameMs)) | \(fmtDist(s.warmStartCgWindowMs)) | \(s.warmStartAborted) |\n"
+    if s.unsupported {
+        md += "| `\(s.displayLabel)` | _unsupported_ | _unsupported_ | — | — |\n"
+    } else {
+        md += "| `\(s.displayLabel)` | \(fmtDist(s.warmStartFirstFrameMs)) | \(fmtDist(s.warmStartCgWindowMs)) | \(s.row0Verified ? "yes" : "no") | \(s.warmStartAborted) |\n"
+    }
 }
 
 md += """
@@ -2173,16 +2434,24 @@ md += """
 
 """
 for s in summaries {
+    if s.unsupported {
+        md += "| `\(s.displayLabel)` | — | _unsupported_ | — | — | — | — | — | — | — | — |\n"
+        continue
+    }
     let fpc = s.memFootprintToolMB.map { String(format: "%.1f MB", $0) } ?? "n/a"
     let wsD = s.windowServerDeltaAfterScrollMB.map { String(format: "%+.1f MB", $0) } ?? "n/a"
     func med(_ d: DistStats?) -> String { d.map { String(format: "%.1f MB", $0.median) } ?? "n/a" }
-    md += "| `\(s.app)` | \(s.memProcessCount.map(String.init) ?? "n/a") | \(med(s.memBaselineFootprintMB)) | \(med(s.memAfterScrollFootprintMB)) | \(med(s.memPostScrollFootprintMB)) | \(fpc) | \(med(s.memBaselineRssMB)) | \(med(s.memAfterScrollRssMB)) | \(med(s.memPostScrollRssMB)) | \(wsD) | \(s.lifecycleValidN) (\(s.lifecycleAbortedN)) |\n"
+    md += "| `\(s.displayLabel)` | \(s.memProcessCount.map(String.init) ?? "n/a") | \(med(s.memBaselineFootprintMB)) | \(med(s.memAfterScrollFootprintMB)) | \(med(s.memPostScrollFootprintMB)) | \(fpc) | \(med(s.memBaselineRssMB)) | \(med(s.memAfterScrollRssMB)) | \(med(s.memPostScrollRssMB)) | \(wsD) | \(s.lifecycleValidN) (\(s.lifecycleAbortedN)) |\n"
 }
 
 md += "\n### Process Attribution Snapshot (baseline)\n\n"
 for s in summaries {
+    if s.unsupported {
+        md += "- **`\(s.displayLabel)`**: _unsupported (\(s.unsupportedReason ?? ""))_\n"
+        continue
+    }
     let list = s.memProcessNames.isEmpty ? "_no valid sample_" : s.memProcessNames.joined(separator: ", ")
-    md += "- **`\(s.app)`**: \(list) (unattributed new WebKit/Helper PIDs: \(s.unattributedHelperCount))\n"
+    md += "- **`\(s.displayLabel)`**: \(list) (unattributed new WebKit/Helper PIDs: \(s.unattributedHelperCount))\n"
 }
 
 md += """
@@ -2194,6 +2463,10 @@ md += """
 
 """
 for s in summaries {
+    if s.unsupported {
+        md += "| `\(s.displayLabel)` | _unsupported_ | — | — | — | — | — | — | — | — | — |\n"
+        continue
+    }
     func m1(_ d: DistStats?) -> String { d.map { String(format: "%.1f", $0.median) } ?? "n/a" }
     func m2(_ d: DistStats?) -> String { d.map { String(format: "%.2f", $0.median) } ?? "n/a" }
     let blank: String = {
@@ -2206,7 +2479,7 @@ for s in summaries {
         }
         return opts.runXctrace ? "n/a" : "skipped"
     }()
-    md += "| `\(s.app)` | \(m1(s.idleCpuMs)) ms | \(m1(s.scrollCpuMs)) ms | \(m1(s.scrollEffectiveFps)) | \(m2(s.scrollP50Ms)) | \(m2(s.scrollP95Ms)) | \(m2(s.scrollP99Ms)) | \(m2(s.scrollMaxMs)) | \(s.scrollOver15xCount.map(String.init) ?? "n/a") | \(blank) | \(xt) |\n"
+    md += "| `\(s.displayLabel)` | \(m1(s.idleCpuMs)) ms | \(m1(s.scrollCpuMs)) ms | \(m1(s.scrollEffectiveFps)) | \(m2(s.scrollP50Ms)) | \(m2(s.scrollP95Ms)) | \(m2(s.scrollP99Ms)) | \(m2(s.scrollMaxMs)) | \(s.scrollOver15xCount.map(String.init) ?? "n/a") | \(blank) | \(xt) |\n"
 }
 
 md += """
@@ -2218,10 +2491,14 @@ md += """
 
 """
 for s in summaries {
+    if s.unsupported {
+        md += "| `\(s.displayLabel)` | _unsupported_ | — | — | — | — | — | — |\n"
+        continue
+    }
     func m1(_ d: DistStats?) -> String { d.map { String(format: "%.1f", $0.median) } ?? "n/a" }
     func m2(_ d: DistStats?) -> String { d.map { String(format: "%.2f", $0.median) } ?? "n/a" }
     let uc = s.updateCountMedian.map { String(format: "%.0f", $0) } ?? "n/a"
-    md += "| `\(s.app)` | \(uc) | \(m1(s.updateCpuMs)) | \(m1(s.updateCpuPer1kMs)) | \(m2(s.updateP50Ms)) | \(m2(s.updateP95Ms)) | \(m2(s.updateP99Ms)) | \(s.updateValidN) |\n"
+    md += "| `\(s.displayLabel)` | \(uc) | \(m1(s.updateCpuMs)) | \(m1(s.updateCpuPer1kMs)) | \(m2(s.updateP50Ms)) | \(m2(s.updateP95Ms)) | \(m2(s.updateP99Ms)) | \(s.updateValidN) |\n"
 }
 
 md += """
@@ -2233,8 +2510,98 @@ md += """
 
 """
 for s in summaries {
-    md += "| `\(s.app)` | \(fmtDist(s.mountMs)) | \(fmtDist(s.unmountMs)) |\n"
+    if s.unsupported {
+        md += "| `\(s.displayLabel)` | _unsupported_ | _unsupported_ |\n"
+        continue
+    }
+    md += "| `\(s.displayLabel)` | \(fmtDist(s.mountMs)) | \(fmtDist(s.unmountMs)) |\n"
 }
 
 try? md.write(toFile: "\(opts.outDir)/summary.md", atomically: true, encoding: .utf8)
 log("Wrote summary to \(opts.outDir)/summary.md")
+
+// Print compact aligned table to stdout
+func pad(_ s: String, _ w: Int, right: Bool = false) -> String {
+    if s.count >= w { return s }
+    let sp = String(repeating: " ", count: w - s.count)
+    return right ? sp + s : s + sp
+}
+print("")
+if let banner = opts.bannerLabel, !banner.isEmpty {
+    print("*** \(banner) ***")
+}
+print("Results (\(opts.profile) · \(model) · \(cpuBrand) · \(Int(round(Double(memBytes)/(1024*1024*1024)))) GB · macOS \(osVersion) (\(osBuild)) · \(maxFps) Hz · lower is better):")
+let hdr = [
+    pad("App", 23),
+    pad("Size", 10, right: true),
+    pad("Start", 9, right: true),
+    pad("MemBase", 9, right: true),
+    pad("MemPeak", 9, right: true),
+    pad("IdleCPU", 9, right: true),
+    pad("ScrlCPU", 9, right: true),
+    pad("FPS", 6, right: true),
+    pad("p99", 7, right: true),
+    pad("Upd/1k", 9, right: true),
+    pad("Mount2k", 9, right: true),
+].joined(separator: "  ")
+print(hdr)
+print(String(repeating: "-", count: hdr.count))
+for s in summaries {
+    if s.unsupported {
+        print("\(pad(s.displayLabel, 23))  [unsupported: \(s.unsupportedReason ?? "skipped")]")
+        continue
+    }
+    let sz = s.size.map { fmtSize($0.appDiskBytes) } ?? "n/a"
+    let st = s.warmStartFirstFrameMs.map { String(format: "%.1fms", $0.median) } ?? "n/a"
+    let mb = s.memBaselineFootprintMB.map { String(format: "%.1fMB", $0.median) } ?? "n/a"
+    let mp = s.memAfterScrollFootprintMB.map { String(format: "%.1fMB", $0.median) } ?? "n/a"
+    let ic = s.idleCpuMs.map { String(format: "%.1fms", $0.median) } ?? "n/a"
+    let sc = s.scrollCpuMs.map { String(format: "%.1fms", $0.median) } ?? "n/a"
+    let fps = s.scrollEffectiveFps.map { String(format: "%.1f", $0.median) } ?? "n/a"
+    let p99 = s.scrollP99Ms.map { String(format: "%.2fms", $0.median) } ?? "n/a"
+    let up = s.updateCpuPer1kMs.map { String(format: "%.1fms", $0.median) } ?? "n/a"
+    let mt = s.mountMs.map { String(format: "%.1fms", $0.median) } ?? "n/a"
+    print([
+        pad(s.displayLabel, 23),
+        pad(sz, 10, right: true),
+        pad(st, 9, right: true),
+        pad(mb, 9, right: true),
+        pad(mp, 9, right: true),
+        pad(ic, 9, right: true),
+        pad(sc, 9, right: true),
+        pad(fps, 6, right: true),
+        pad(p99, 7, right: true),
+        pad(up, 9, right: true),
+        pad(mt, 9, right: true),
+    ].joined(separator: "  "))
+}
+print("")
+
+if opts.verifyComplete {
+    var failures: [String] = []
+    for s in summaries where !s.unsupported {
+        if s.warmStartFirstFrameMs == nil {
+            failures.append("\(s.app): no valid warm-start first_frame sample")
+        }
+        if !s.row0Verified {
+            failures.append("\(s.app): row 0 verification failed (expected '\(kExpectedRow0Title)', got '\(s.row0TitleObserved ?? "nil")')")
+        }
+        if s.lifecycleValidN < 1 || s.memBaselineFootprintMB == nil || s.scrollCpuMs == nil {
+            failures.append("\(s.app): lifecycle/scroll incomplete")
+        }
+        if s.updateValidN < 1 || (s.updateCountMedian ?? 0) <= 0 {
+            failures.append("\(s.app): counter update test incomplete")
+        }
+        if s.mountMs == nil || s.unmountMs == nil {
+            failures.append("\(s.app): mount/unmount 2,000 test incomplete")
+        }
+    }
+    if !failures.isEmpty {
+        fputs("VERIFICATION FAILED:\n", stderr)
+        for f in failures {
+            fputs("  - \(f)\n", stderr)
+        }
+        exit(4)
+    }
+    log("Verification passed for all \(summaries.filter { !$0.unsupported }.count) executed app(s).")
+}

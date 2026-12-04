@@ -17,6 +17,9 @@ if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/tauri"; fi
 "$ROOT/apps/gpui/build.sh"
 if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/gpui"; fi
 
+"$ROOT/apps/electrobun/build.sh"
+if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/apps/electrobun/build" "$ROOT/apps/electrobun/artifacts"; fi
+
 (cd "$ROOT/apps/nitro-ui" && bun install --frozen-lockfile --ignore-scripts && "$ROOT/apps/nitro-ui/build.sh")
 if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/build/nitro-swift-scratch" "$ROOT/apps/nitro-ui/macos/build"; fi
 

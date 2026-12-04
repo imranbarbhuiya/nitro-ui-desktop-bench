@@ -1,0 +1,547 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# One-command reproducible macOS desktop framework benchmark runner.
+# Usage: ./bench [--only appkit,nitro-ui] [--quick] [--skip-build] [--with-xctrace]
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+
+PROFILE="full"
+ONLY_RAW=""
+SKIP_BUILD=0
+XCTRACE_MODE=""
+OUT_DIR=""
+PRUNE="${PRUNE_INTERMEDIATES:-0}"
+ALLOW_RUNTIME_SHADERS="${GPUI_ALLOW_RUNTIME_SHADERS:-0}"
+AUTO_INSTALL_HUTCH="${ELECTROBUN_AUTO_INSTALL_HUTCH:-0}"
+NO_ACTIVATE=0
+ALLOW_OCCLUDED=0
+PREFLIGHT_MODE=""
+BANNER_LABEL=""
+VERIFY=0
+CI_MODE=0
+CHECK_ONLY=0
+NO_CHART=0
+EXTRA_RUNNER_ARGS=()
+
+usage() {
+  cat <<'EOF'
+Usage: ./bench [options]
+
+One-command runner that checks prerequisites, builds apps (<= 4 parallel jobs),
+runs the benchmark, prints a summary table to stdout, and writes:
+  results/<YYYY-MM-DD>-<machine>/
+    meta.json       Machine specs, preflight state, host toolchains, framework versions
+    summary.json    Aggregated medians, p95, p99, IQR per app
+    summary.md      Human-readable Markdown tables & process attribution
+    chart.svg       Small-multiples SVG chart (system fonts, solid background)
+    chart.png       2x Retina PNG rendered offline from chart.svg
+    raw/            Raw per-sample JSONs and per-frame interval arrays
+
+Options:
+  --only <apps>             Comma-separated app IDs to build and run.
+                            Valid IDs: appkit, swiftui, swiftui-list, swiftui-lazyvstack,
+                            nitro-ui, electron, tauri, gpui, electrobun
+                            ('swiftui' runs both swiftui-list and swiftui-lazyvstack)
+  --quick                   Run the short ~2-minute smoke profile instead of the full run
+  --skip-build              Skip building apps and run existing build/apps/*.app bundles
+  --with-xctrace            Enable Animation Hitches xctrace pass (default on full)
+  --skip-xctrace            Disable Animation Hitches xctrace pass (default on --quick)
+  --out <dir>               Override output directory (default: results/<date>-<machine>/)
+  --prune                   Delete Swift/Cargo/Hutch build intermediates after each app builds
+  --allow-runtime-shaders   Opt in to GPUI's non-default runtime_shaders fallback if Xcode's
+                            MetalToolchain component is missing (loudly labeled in output)
+  --auto-install-hutch      Install Hutch into repo-local build/hutch-home (never edits ~/.zshrc)
+  --no-activate             Show benchmark windows without stealing keyboard focus
+  --allow-occluded          Keep samples even when windows are partially covered
+  --relax-preflight         Record preflight warnings without blocking or aborting
+  --strict-preflight        Require nominal thermal state, low load, AC power, unlocked screen
+  --label <text>            Banner label printed in output, summary.md, and chart
+  --verify                  Exit non-zero if any app fails launch, row-0 render, or any metric
+  --ci                      CI VM preset (--quick --no-activate --allow-occluded
+                            --relax-preflight --verify, adds CI VM warning banner, and probes
+                            whether GPUI/Metal can open a window on the virtualized GPU)
+  --check-only              Check prerequisites and print machine info, then exit
+  --no-chart                Skip SVG/PNG chart generation
+  -h, --help                Show this help text
+
+Examples:
+  ./bench                                  # Full benchmark across all frameworks (idle Mac)
+  ./bench --quick                          # ~2-minute smoke run across all frameworks
+  ./bench --only appkit,nitro-ui --quick   # Quick comparison of AppKit and NitroUI
+  ./bench --skip-build --quick --no-activate --allow-occluded
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only)
+      [ $# -ge 2 ] || { echo "ERROR: --only requires a value" >&2; exit 2; }
+      ONLY_RAW="$2"; shift 2 ;;
+    --quick|--smoke)
+      PROFILE="smoke"; shift ;;
+    --full)
+      PROFILE="full"; shift ;;
+    --skip-build)
+      SKIP_BUILD=1; shift ;;
+    --with-xctrace)
+      XCTRACE_MODE="with"; shift ;;
+    --skip-xctrace)
+      XCTRACE_MODE="skip"; shift ;;
+    --out)
+      [ $# -ge 2 ] || { echo "ERROR: --out requires a value" >&2; exit 2; }
+      OUT_DIR="$2"; shift 2 ;;
+    --prune)
+      PRUNE=1; shift ;;
+    --allow-runtime-shaders)
+      ALLOW_RUNTIME_SHADERS=1; shift ;;
+    --auto-install-hutch)
+      AUTO_INSTALL_HUTCH=1; shift ;;
+    --no-activate)
+      NO_ACTIVATE=1; shift ;;
+    --allow-occluded)
+      ALLOW_OCCLUDED=1; shift ;;
+    --relax-preflight)
+      PREFLIGHT_MODE="relax"; shift ;;
+    --strict-preflight)
+      PREFLIGHT_MODE="strict"; shift ;;
+    --label)
+      [ $# -ge 2 ] || { echo "ERROR: --label requires a value" >&2; exit 2; }
+      BANNER_LABEL="$2"; shift 2 ;;
+    --verify)
+      VERIFY=1; shift ;;
+    --ci)
+      CI_MODE=1
+      PROFILE="smoke"
+      NO_ACTIVATE=1
+      ALLOW_OCCLUDED=1
+      PREFLIGHT_MODE="relax"
+      VERIFY=1
+      if [ -z "$BANNER_LABEL" ]; then
+        BANNER_LABEL="CI VM — not comparable to real hardware"
+      fi
+      shift ;;
+    --check-only)
+      CHECK_ONLY=1; shift ;;
+    --no-chart)
+      NO_CHART=1; shift ;;
+    -h|--help)
+      usage; exit 0 ;;
+    --)
+      shift
+      EXTRA_RUNNER_ARGS+=("$@")
+      break ;;
+    *)
+      echo "ERROR: Unknown option: $1 (run ./bench --help)" >&2
+      exit 2 ;;
+  esac
+done
+
+# Resolve selected apps (preserving canonical order, expanding 'swiftui' -> both variants)
+ALL_RUN_IDS=(appkit swiftui-list swiftui-lazyvstack nitro-ui electron tauri gpui electrobun)
+RUN_IDS=()
+
+if [ -z "$ONLY_RAW" ]; then
+  RUN_IDS=("${ALL_RUN_IDS[@]}")
+else
+  IFS=',' read -r -a raw_tokens <<< "$ONLY_RAW"
+  for tok in "${raw_tokens[@]}"; do
+    tok="$(printf '%s' "$tok" | tr -d '[:space:]')"
+    [ -n "$tok" ] || continue
+    case "$tok" in
+      swiftui)
+        RUN_IDS+=(swiftui-list swiftui-lazyvstack) ;;
+      appkit|swiftui-list|swiftui-lazyvstack|nitro-ui|electron|tauri|gpui|electrobun)
+        RUN_IDS+=("$tok") ;;
+      *)
+        echo "ERROR: Unknown app ID '$tok'. Valid IDs: appkit, swiftui, swiftui-list, swiftui-lazyvstack, nitro-ui, electron, tauri, gpui, electrobun" >&2
+        exit 2 ;;
+    esac
+  done
+  # Deduplicate while preserving order
+  DEDUP=()
+  for id in "${RUN_IDS[@]}"; do
+    seen=0
+    for d in "${DEDUP[@]+"${DEDUP[@]}"}"; do
+      if [ "$d" = "$id" ]; then seen=1; break; fi
+    done
+    if [ "$seen" -eq 0 ]; then DEDUP+=("$id"); fi
+  done
+  RUN_IDS=("${DEDUP[@]}")
+fi
+
+if [ "${#RUN_IDS[@]}" -eq 0 ]; then
+  echo "ERROR: No apps selected." >&2
+  exit 2
+fi
+
+has_id() {
+  local target="$1"
+  for id in "${RUN_IDS[@]}"; do
+    if [ "$id" = "$target" ]; then return 0; fi
+  done
+  return 1
+}
+
+need_swiftui=0
+if has_id swiftui-list || has_id swiftui-lazyvstack; then need_swiftui=1; fi
+need_web=0
+if has_id electron || has_id tauri || has_id electrobun; then need_web=1; fi
+need_rust=0
+if has_id tauri || has_id gpui; then need_rust=1; fi
+need_bun=0
+if [ "$need_web" -eq 1 ] || has_id nitro-ui; then need_bun=1; fi
+need_node=0
+if has_id electron; then need_node=1; fi
+need_nitro=0
+if has_id nitro-ui; then need_nitro=1; fi
+need_gpui=0
+if has_id gpui; then need_gpui=1; fi
+need_electrobun=0
+if has_id electrobun; then need_electrobun=1; fi
+
+# --- Machine info & prerequisite check ---
+
+echo "==> Checking host environment & prerequisites..."
+
+OS_NAME="$(uname -s)"
+ARCH="$(uname -m)"
+if [ "$OS_NAME" != "Darwin" ]; then
+  echo "ERROR: This benchmark requires macOS (detected: $OS_NAME)." >&2
+  exit 1
+fi
+
+MODEL="$(sysctl -n hw.model 2>/dev/null || echo unknown)"
+CPU_BRAND="$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)"
+CORES="$(sysctl -n hw.ncpu 2>/dev/null || echo 0)"
+MEM_BYTES="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
+MEM_GB="$(( (MEM_BYTES + 536870912) / 1073741824 ))"
+OS_VER="$(sw_vers -productVersion 2>/dev/null || echo unknown)"
+OS_BUILD="$(sw_vers -buildVersion 2>/dev/null || echo unknown)"
+FREE_KB="$(df -k "$ROOT" | awk 'NR==2 {print $4}')"
+FREE_GB_INT="$(( FREE_KB / 1048576 ))"
+FREE_GB_FMT="$(awk -v kb="$FREE_KB" 'BEGIN {printf "%.1f", kb / 1048576.0}')"
+
+# Power source
+BATT_LINE="$(pmset -g batt 2>/dev/null | head -n 1 || true)"
+if printf '%s' "$BATT_LINE" | grep -qi "AC Power"; then
+  POWER_SRC="AC Power"
+  ON_AC=1
+elif printf '%s' "$BATT_LINE" | grep -qi "Battery Power"; then
+  POWER_SRC="Battery Power"
+  ON_AC=0
+else
+  POWER_SRC="AC / Desktop (no battery)"
+  ON_AC=1
+fi
+
+# Display refresh rate (no screen capture permission needed)
+REFRESH_HZ="$(swift -e 'import AppKit; print(NSScreen.main?.maximumFramesPerSecond ?? 0)' 2>/dev/null || echo 0)"
+if [ "$REFRESH_HZ" = "0" ] || [ -z "$REFRESH_HZ" ]; then
+  REFRESH_LABEL="virtual / headless (fallback 60 Hz)"
+else
+  REFRESH_LABEL="${REFRESH_HZ} Hz"
+fi
+
+echo "  Machine : ${MODEL} · ${CPU_BRAND} (${CORES} cores, ${MEM_GB} GB RAM, ${ARCH})"
+echo "  OS      : macOS ${OS_VER} (${OS_BUILD})"
+echo "  Display : ${REFRESH_LABEL}"
+echo "  Power   : ${POWER_SRC}"
+echo "  Disk    : ${FREE_GB_FMT} GB free"
+
+MISSING=()
+WARNINGS=()
+
+if [ "$ARCH" != "arm64" ]; then
+  WARNINGS+=("Host architecture is ${ARCH}; build scripts target arm64 Apple Silicon.")
+fi
+
+if [ "$ON_AC" -eq 0 ]; then
+  WARNINGS+=("Running on battery power. Plug in AC power for comparable results (full profile strict preflight requires AC).")
+fi
+
+MIN_DISK_GB=15
+if [ "$SKIP_BUILD" -eq 0 ] && [ "$FREE_GB_INT" -lt "$MIN_DISK_GB" ]; then
+  if [ "$CI_MODE" -eq 1 ]; then
+    WARNINGS+=("Low free disk (${FREE_GB_FMT} GB < ${MIN_DISK_GB} GB). Use --prune to remove build intermediates between apps.")
+  else
+    MISSING+=("Free disk space is ${FREE_GB_FMT} GB (need >= ${MIN_DISK_GB} GB to build). Free space or pass --prune / --skip-build.")
+  fi
+fi
+
+# Check Xcode / swiftc
+XCODE_VER="missing"
+XCODE_MAJOR=0
+if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
+  XCODE_VER="$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{printf "%s (%s)", v, b}')"
+  XCODE_MAJOR="$(xcodebuild -version | awk 'NR==1{split($2,a,"."); print a[1]+0}')"
+fi
+
+SWIFT_VER="missing"
+if command -v swiftc >/dev/null 2>&1; then
+  SWIFT_VER="$(swiftc --version 2>/dev/null | head -n 1 | sed -E 's/.*Apple Swift version //')"
+fi
+
+echo "  Xcode   : ${XCODE_VER}"
+echo "  Swift   : ${SWIFT_VER}"
+
+if [ "$SKIP_BUILD" -eq 0 ] || [ ! -x "$ROOT/build/bench-runner" ]; then
+  if ! command -v swiftc >/dev/null 2>&1; then
+    MISSING+=("Swift compiler (swiftc): install Xcode from the App Store or run: xcode-select --install")
+  fi
+fi
+
+if [ "$SKIP_BUILD" -eq 0 ]; then
+  if [ "$need_nitro" -eq 1 ]; then
+    if [ "$XCODE_MAJOR" -lt 27 ]; then
+      MISSING+=("Xcode 27+ (Swift 6.4+) required for nitro-ui (detected: ${XCODE_VER}). Select it via: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer")
+    fi
+  fi
+
+  if [ "$need_rust" -eq 1 ]; then
+    if command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
+      echo "  Rust    : $(rustc --version | sed 's/^rustc //')"
+    else
+      echo "  Rust    : missing"
+      MISSING+=("Rust (rustc + cargo) for tauri/gpui: https://rustup.rs  (curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh)")
+    fi
+  fi
+
+  if [ "$need_bun" -eq 1 ]; then
+    if command -v bun >/dev/null 2>&1; then
+      echo "  Bun     : $(bun --version)"
+    else
+      echo "  Bun     : missing"
+      MISSING+=("Bun for web/nitro-ui: https://bun.sh  (curl -fsSL https://bun.sh/install | bash)")
+    fi
+  fi
+
+  if [ "$need_node" -eq 1 ]; then
+    if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+      echo "  Node    : $(node --version) (npm $(npm --version))"
+    else
+      echo "  Node    : missing"
+      MISSING+=("Node.js + npm for electron: https://nodejs.org  (brew install node)")
+    fi
+  fi
+
+  if [ "$need_gpui" -eq 1 ]; then
+    if xcrun metal --version >/dev/null 2>&1; then
+      echo "  Metal   : MetalToolchain installed (precompiled shaders)"
+    elif [ "$ALLOW_RUNTIME_SHADERS" = "1" ]; then
+      echo "  Metal   : MetalToolchain MISSING (using opt-in non-default runtime_shaders fallback)"
+      WARNINGS+=("GPUI will be built with non-default runtime_shaders and labeled [runtime_shaders]. Install precompiled shader toolchain with: xcodebuild -downloadComponent MetalToolchain")
+    else
+      echo "  Metal   : MetalToolchain MISSING"
+      MISSING+=("Xcode MetalToolchain for GPUI's default precompiled shaders: run 'xcodebuild -downloadComponent MetalToolchain' (or pass --allow-runtime-shaders for the labeled non-default fallback)")
+    fi
+  fi
+
+  if [ "$need_electrobun" -eq 1 ]; then
+    HUTCH_HOME_DIR="${HUTCH_HOME:-$ROOT/build/hutch-home}"
+    if command -v hutch >/dev/null 2>&1; then
+      echo "  Hutch   : $(command -v hutch)"
+    elif [ -x "$HUTCH_HOME_DIR/bin/hutch" ]; then
+      echo "  Hutch   : $HUTCH_HOME_DIR/bin/hutch (repo-local)"
+    elif [ "$AUTO_INSTALL_HUTCH" = "1" ]; then
+      echo "  Hutch   : will install into repo-local build/hutch-home"
+    else
+      echo "  Hutch   : missing"
+      MISSING+=("Hutch CLI for electrobun: pass --auto-install-hutch (installs into isolated build/hutch-home without touching ~/.zshrc) or install manually from https://docs.electrobun.dev/")
+    fi
+  fi
+else
+  # Verify requested prebuilt apps exist
+  check_bundle() {
+    local id="$1" bundle="$2" exe="$3"
+    if [ ! -x "$ROOT/build/apps/$bundle/Contents/MacOS/$exe" ]; then
+      MISSING+=("Prebuilt bundle missing for '$id': build/apps/$bundle (re-run without --skip-build)")
+    fi
+  }
+  has_id appkit && check_bundle appkit BenchAppKit.app BenchAppKit
+  [ "$need_swiftui" -eq 1 ] && check_bundle swiftui BenchSwiftUI.app BenchSwiftUI
+  has_id nitro-ui && check_bundle nitro-ui BenchNitroUI.app BenchNitroUI
+  has_id electron && check_bundle electron BenchElectron.app BenchElectron
+  has_id tauri && check_bundle tauri BenchTauri.app BenchTauri
+  has_id gpui && check_bundle gpui BenchGPUI.app BenchGPUI
+  has_id electrobun && check_bundle electrobun BenchElectrobun.app launcher
+fi
+
+if ! command -v python3 >/dev/null 2>&1 && [ "$NO_CHART" -eq 0 ]; then
+  WARNINGS+=("python3 not found; chart generation will be skipped.")
+fi
+
+if [ "${#WARNINGS[@]}" -gt 0 ]; then
+  echo ""
+  echo "Warnings:"
+  for w in "${WARNINGS[@]}"; do
+    echo "  ! $w"
+  done
+fi
+
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  echo ""
+  echo "Missing prerequisites:" >&2
+  for m in "${MISSING[@]}"; do
+    echo "  x $m" >&2
+  done
+  exit 1
+fi
+
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  echo ""
+  echo "All prerequisites satisfied for: ${RUN_IDS[*]}"
+  exit 0
+fi
+
+# --- Build phase (<= 4 parallel jobs per build script) ---
+
+if [ ! -x "$ROOT/build/bench-runner" ] || [ "$ROOT/runner/main.swift" -nt "$ROOT/build/bench-runner" ]; then
+  echo ""
+  echo "==> Building bench-runner..."
+  "$ROOT/runner/build.sh"
+fi
+
+if [ "$SKIP_BUILD" -eq 0 ]; then
+  echo ""
+  echo "==> Building selected apps (max 4 parallel jobs)..."
+
+  if has_id appkit; then
+    echo "  -> appkit"
+    "$ROOT/apps/appkit/build.sh"
+  fi
+
+  if [ "$need_swiftui" -eq 1 ]; then
+    echo "  -> swiftui (shared binary for swiftui-list & swiftui-lazyvstack)"
+    "$ROOT/apps/swiftui/build.sh"
+  fi
+
+  if [ "$need_web" -eq 1 ]; then
+    echo "  -> shared web bundle (apps/web)"
+    (cd "$ROOT/apps/web" && bun install --frozen-lockfile --ignore-scripts && bun run build)
+  fi
+
+  if has_id electron; then
+    echo "  -> electron"
+    (cd "$ROOT/apps/electron" && npm ci --no-audit --no-fund && "$ROOT/apps/electron/build.sh")
+  fi
+
+  if has_id tauri; then
+    echo "  -> tauri"
+    "$ROOT/apps/tauri/build.sh"
+    if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/tauri"; fi
+  fi
+
+  if has_id gpui; then
+    echo "  -> gpui"
+    GPUI_ALLOW_RUNTIME_SHADERS="$ALLOW_RUNTIME_SHADERS" "$ROOT/apps/gpui/build.sh"
+    if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/gpui"; fi
+  fi
+
+  if has_id electrobun; then
+    echo "  -> electrobun"
+    ELECTROBUN_AUTO_INSTALL_HUTCH="$AUTO_INSTALL_HUTCH" "$ROOT/apps/electrobun/build.sh"
+    if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/apps/electrobun/build" "$ROOT/apps/electrobun/artifacts"; fi
+  fi
+
+  if has_id nitro-ui; then
+    echo "  -> nitro-ui"
+    (cd "$ROOT/apps/nitro-ui" && bun install --frozen-lockfile --ignore-scripts && "$ROOT/apps/nitro-ui/build.sh")
+    if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/build/nitro-swift-scratch" "$ROOT/apps/nitro-ui/macos/build"; fi
+  fi
+fi
+
+# --- CI probe for GPUI/Metal rendering support ---
+
+UNSUPPORTED_ARGS=()
+if [ "$CI_MODE" -eq 1 ] && has_id gpui && [ -x "$ROOT/build/apps/BenchGPUI.app/Contents/MacOS/BenchGPUI" ]; then
+  echo ""
+  echo "==> Probing GPUI Metal window creation in CI VM..."
+  PROBE_EV="$(mktemp /tmp/gpui-probe.XXXXXX.jsonl)"
+  PROBE_ERR="$(mktemp /tmp/gpui-probe.XXXXXX.err)"
+  rm -f "$PROBE_EV"
+  BENCH_MODE=startup BENCH_NO_ACTIVATE=1 BENCH_HOLD_MS=100 BENCH_EVENTS_FILE="$PROBE_EV" \
+    "$ROOT/build/apps/BenchGPUI.app/Contents/MacOS/BenchGPUI" >/dev/null 2>"$PROBE_ERR" &
+  PROBE_PID=$!
+  PROBE_OK=0
+  for _ in $(seq 1 80); do
+    if grep -q '"first_frame"' "$PROBE_EV" 2>/dev/null; then
+      PROBE_OK=1
+      break
+    fi
+    if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.25
+  done
+  kill "$PROBE_PID" 2>/dev/null || true
+  wait "$PROBE_PID" 2>/dev/null || true
+  if [ "$PROBE_OK" -eq 0 ]; then
+    ERR_HINT="$(tr '\n' ' ' < "$PROBE_ERR" | cut -c1-140)"
+    echo "  ! GPUI could not render a Metal frame in this CI VM; marking as unsupported."
+    [ -n "$ERR_HINT" ] && echo "    stderr: $ERR_HINT"
+    UNSUPPORTED_ARGS+=(--mark-unsupported "gpui:Metal window/shader initialization unsupported in CI VM")
+  else
+    echo "  ✓ GPUI rendered first_frame in CI VM."
+  fi
+  rm -f "$PROBE_EV" "$PROBE_ERR"
+fi
+
+# --- Output directory: results/<YYYY-MM-DD>-<machine>/ ---
+
+if [ -z "$OUT_DIR" ]; then
+  DATE_STR="$(date +%Y-%m-%d)"
+  CHIP_SLUG="$(printf '%s' "$CPU_BRAND" | tr '[:upper:]' '[:lower:]' | sed -E 's/^apple[[:space:]]+//; s/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+  MODEL_SLUG="$(printf '%s' "$MODEL" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+  MACHINE_SLUG="${CHIP_SLUG:-$MODEL_SLUG}"
+  [ -n "$MACHINE_SLUG" ] || MACHINE_SLUG="mac"
+  BASE_OUT="$ROOT/results/${DATE_STR}-${MACHINE_SLUG}"
+  OUT_DIR="$BASE_OUT"
+  if [ -e "$OUT_DIR/summary.json" ]; then
+    OUT_DIR="${BASE_OUT}-$(date +%H%M%S)"
+  fi
+fi
+mkdir -p "$OUT_DIR"
+
+# --- Run benchmark ---
+
+APPS_CSV="$(IFS=,; echo "${RUN_IDS[*]}")"
+RUNNER_ARGS=(--profile "$PROFILE" --apps "$APPS_CSV" --out "$OUT_DIR")
+
+if [ "$XCTRACE_MODE" = "with" ]; then
+  RUNNER_ARGS+=(--with-xctrace)
+elif [ "$XCTRACE_MODE" = "skip" ]; then
+  RUNNER_ARGS+=(--skip-xctrace)
+fi
+[ "$NO_ACTIVATE" -eq 1 ] && RUNNER_ARGS+=(--no-activate)
+[ "$ALLOW_OCCLUDED" -eq 1 ] && RUNNER_ARGS+=(--allow-occluded)
+[ "$PREFLIGHT_MODE" = "relax" ] && RUNNER_ARGS+=(--relax-preflight)
+[ "$PREFLIGHT_MODE" = "strict" ] && RUNNER_ARGS+=(--strict-preflight)
+[ -n "$BANNER_LABEL" ] && RUNNER_ARGS+=(--label "$BANNER_LABEL")
+[ "$VERIFY" -eq 1 ] && RUNNER_ARGS+=(--verify)
+if [ "${#UNSUPPORTED_ARGS[@]}" -gt 0 ]; then
+  RUNNER_ARGS+=("${UNSUPPORTED_ARGS[@]}")
+fi
+if [ "${#EXTRA_RUNNER_ARGS[@]}" -gt 0 ]; then
+  RUNNER_ARGS+=("${EXTRA_RUNNER_ARGS[@]}")
+fi
+
+echo ""
+echo "==> Running benchmark (${PROFILE}) -> ${OUT_DIR}"
+RUNNER_RC=0
+"$ROOT/build/bench-runner" "${RUNNER_ARGS[@]}" || RUNNER_RC=$?
+
+# --- Chart generation (even on --verify failure so artifacts include the chart) ---
+
+if [ "$NO_CHART" -eq 0 ] && [ -f "$OUT_DIR/summary.json" ] && command -v python3 >/dev/null 2>&1; then
+  echo "==> Generating chart (SVG + PNG)..."
+  CHART_ARGS=("$OUT_DIR")
+  [ -n "$BANNER_LABEL" ] && CHART_ARGS+=(--banner "$BANNER_LABEL")
+  python3 "$ROOT/scripts/generate-chart.py" "${CHART_ARGS[@]}" || echo "WARNING: PNG chart rendering exited non-zero; check chart.svg" >&2
+fi
+
+echo ""
+echo "Outputs written to: $OUT_DIR"
+ls -lh "$OUT_DIR" | awk 'NR>1 {printf "  %-20s %s\n", $9, $5}'
+
+exit "$RUNNER_RC"
