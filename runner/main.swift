@@ -529,8 +529,15 @@ private func spawnWithMachTime(executable: String, envOverrides: [String: String
     var fileActions: posix_spawn_file_actions_t?
     posix_spawn_file_actions_init(&fileActions)
     defer { posix_spawn_file_actions_destroy(&fileActions) }
-    posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
-    posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+    // App output is discarded unless BENCH_APP_LOG_FILE names a file to append it to
+    // (CI sets it so launch failures can be diagnosed).
+    if let logPath = ProcessInfo.processInfo.environment["BENCH_APP_LOG_FILE"], !logPath.isEmpty {
+        posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, logPath, O_WRONLY | O_CREAT | O_APPEND, 0o644)
+        posix_spawn_file_actions_adddup2(&fileActions, STDOUT_FILENO, STDERR_FILENO)
+    } else {
+        posix_spawn_file_actions_addopen(&fileActions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&fileActions, STDERR_FILENO, "/dev/null", O_WRONLY, 0)
+    }
 
     // Disclaim responsibility so the spawned app becomes its own responsible PID
     // (otherwise XPC helpers like com.apple.WebKit.* inherit the parent terminal's PID).
