@@ -6,25 +6,56 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-private final class BenchRowCellView: NSView {
-    static let reuseId = NSUserInterfaceItemIdentifier("BenchRowCell")
+private final class SolidColorView: NSView {
+    var fillColor: CGColor? {
+        didSet {
+            guard fillColor != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+    var cornerRadius: CGFloat = 0 {
+        didSet {
+            guard cornerRadius != oldValue else { return }
+            needsDisplay = true
+        }
+    }
 
-    private let avatarView = NSView()
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let subtitleLabel = NSTextField(labelWithString: "")
-    private let timeLabel = NSTextField(labelWithString: "")
-    private let separatorView = NSView()
-
-    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.white.cgColor
+    }
 
-        avatarView.wantsLayer = true
-        avatarView.layer?.cornerRadius = kBenchAvatarSize / 2.0
-        avatarView.layer?.masksToBounds = true
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func updateLayer() {
+        guard let layer else { return }
+        layer.backgroundColor = fillColor
+        layer.cornerRadius = cornerRadius
+        layer.masksToBounds = cornerRadius > 0
+    }
+}
+
+private final class BenchRowCellView: NSTableCellView {
+    static let reuseId = NSUserInterfaceItemIdentifier("BenchRowCell")
+
+    private let avatarView = SolidColorView()
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let subtitleLabel = NSTextField(labelWithString: "")
+    private let timeLabel = NSTextField(labelWithString: "")
+    private let separatorView = SolidColorView()
+    private var lastRowId: Int = -1
+    private var lastLaidOutSize: CGSize = .zero
+
+    override var isFlipped: Bool { true }
+    var renderedTitle: String { titleLabel.stringValue }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+
+        avatarView.cornerRadius = kBenchAvatarSize / 2.0
         addSubview(avatarView)
 
         titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .bold)
@@ -33,6 +64,7 @@ private final class BenchRowCellView: NSView {
         titleLabel.maximumNumberOfLines = 1
         titleLabel.usesSingleLineMode = true
         titleLabel.drawsBackground = false
+        self.textField = titleLabel
         addSubview(titleLabel)
 
         subtitleLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
@@ -51,8 +83,7 @@ private final class BenchRowCellView: NSView {
         timeLabel.drawsBackground = false
         addSubview(timeLabel)
 
-        separatorView.wantsLayer = true
-        separatorView.layer?.backgroundColor = srgbColor(0xE5E7EB).cgColor
+        separatorView.fillColor = srgbColor(0xE5E7EB).cgColor
         addSubview(separatorView)
     }
 
@@ -60,7 +91,9 @@ private final class BenchRowCellView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(with row: BenchRow) {
-        avatarView.layer?.backgroundColor = kPaletteCGColors[row.colorIndex]
+        guard lastRowId != row.id else { return }
+        lastRowId = row.id
+        avatarView.fillColor = kPaletteCGColors[row.colorIndex]
         titleLabel.stringValue = row.title
         subtitleLabel.stringValue = row.subtitle
         timeLabel.stringValue = row.time
@@ -68,6 +101,8 @@ private final class BenchRowCellView: NSView {
 
     override func layout() {
         super.layout()
+        guard bounds.size != lastLaidOutSize else { return }
+        lastLaidOutSize = bounds.size
         let w = bounds.width
         let h = bounds.height
         let padX: CGFloat = 16
@@ -89,13 +124,6 @@ private final class BenchRowCellView: NSView {
         subtitleLabel.frame = NSRect(x: textX, y: blockY + titleH + gap, width: textW, height: subH)
 
         separatorView.frame = NSRect(x: textX, y: h - 1, width: max(0, w - textX), height: 1)
-    }
-}
-
-private final class PlainRowView: NSTableRowView {
-    override func drawBackground(in dirtyRect: NSRect) {
-        NSColor.white.setFill()
-        dirtyRect.fill()
     }
 }
 
@@ -135,8 +163,6 @@ final class AppKitBenchDelegate: NSObject, NSApplicationDelegate, NSTableViewDat
         window.center()
 
         rootView = FlippedView(frame: rect)
-        rootView.wantsLayer = true
-        rootView.layer?.backgroundColor = NSColor.white.cgColor
         window.contentView = rootView
 
         buildHeader()
@@ -152,13 +178,14 @@ final class AppKitBenchDelegate: NSObject, NSApplicationDelegate, NSTableViewDat
         waitForPresentedFrame(in: rootView) { [weak self] ts in
             guard let self else { return }
             let vis = self.tableView.rows(in: self.scrollView.documentVisibleRect)
+            let row0Cell = self.tableView.view(atColumn: 0, row: 0, makeIfNecessary: false) as? BenchRowCellView
             self.reporter.emit([
                 "event": "first_frame",
                 "ts_ns": ts,
                 "framework": "appkit",
                 "row_count": self.rows.count,
                 "visible_rows": vis.length,
-                "row0_title": self.rows[0].title,
+                "row0_title": row0Cell?.renderedTitle ?? "",
             ])
             self.startConfiguredMode()
         }
@@ -241,7 +268,6 @@ final class AppKitBenchDelegate: NSObject, NSApplicationDelegate, NSTableViewDat
         scrollView.backgroundColor = .white
 
         tableView = NSTableView(frame: NSRect(origin: .zero, size: listFrame.size))
-        tableView.wantsLayer = true
         tableView.headerView = nil
         tableView.style = .plain
         tableView.intercellSpacing = .zero
@@ -315,16 +341,6 @@ final class AppKitBenchDelegate: NSObject, NSApplicationDelegate, NSTableViewDat
 
     func numberOfRows(in tableView: NSTableView) -> Int {
         rows.count
-    }
-
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let id = NSUserInterfaceItemIdentifier("PlainRow")
-        if let existing = tableView.makeView(withIdentifier: id, owner: self) as? PlainRowView {
-            return existing
-        }
-        let rv = PlainRowView()
-        rv.identifier = id
-        return rv
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
