@@ -510,6 +510,11 @@ private func runCapture(_ exe: String, _ args: [String], env: [String: String]? 
     )
 }
 
+private func absolutePath(_ path: String) -> String {
+    if path.hasPrefix("/") { return path }
+    return URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)).standardizedFileURL.path
+}
+
 private func spawnWithMachTime(executable: String, envOverrides: [String: String]) -> (pid: pid_t, spawnNs: UInt64)? {
     var env = ProcessInfo.processInfo.environment
     env.removeValue(forKey: "ELECTRON_RUN_AS_NODE")
@@ -795,9 +800,11 @@ private struct RunnerOptions {
                 }
                 opts.selectedApps = expanded
             case "--apps-dir":
-                opts.appsDir = nextVal()
+                opts.appsDir = absolutePath(nextVal())
             case "--out":
-                opts.outDir = nextVal()
+                // Absolute, because some apps (Electrobun's launcher) change their working
+                // directory before writing to the events files under this folder.
+                opts.outDir = absolutePath(nextVal())
                 sawOut = true
             case "--startup-runs":
                 opts.startupRuns = max(2, Int(nextVal()) ?? opts.startupRuns)
