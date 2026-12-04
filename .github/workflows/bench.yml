@@ -11,6 +11,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated app ids to run (empty = all)"
+        required: false
+        default: ""
 
 concurrency:
   group: bench-smoke-${{ github.ref }}
@@ -82,11 +87,14 @@ jobs:
             EXTRA+=(--allow-runtime-shaders)
           fi
           # --ci implies:
-          #   --quick --no-activate --allow-occluded --relax-preflight --verify
+          #   --quick --allow-occluded --relax-preflight --verify (windows are activated)
           #   --label "CI VM — not comparable to real hardware"
           #   and probes whether GPUI can render a Metal frame on the VM's
           #   paravirtualized GPU (marking it unsupported in CI rather than
           #   failing the whole suite if Metal/MTLCompilerService is unavailable).
+          if [ -n "${{ inputs.only }}" ]; then
+            EXTRA+=(--only "${{ inputs.only }}")
+          fi
           ./bench \
             --ci \
             --prune \

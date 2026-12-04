@@ -58,7 +58,7 @@ Options:
   --strict-preflight        Require nominal thermal state, low load, AC power, unlocked screen
   --label <text>            Banner label printed in output, summary.md, and chart
   --verify                  Exit non-zero if any app fails launch, row-0 render, or any metric
-  --ci                      CI VM preset (--quick --no-activate --allow-occluded
+  --ci                      CI VM preset (--quick --allow-occluded
                             --relax-preflight --verify, adds CI VM warning banner, and probes
                             whether GPUI/Metal can open a window on the virtualized GPU)
   --check-only              Check prerequisites and print machine info, then exit
@@ -113,7 +113,9 @@ while [ $# -gt 0 ]; do
     --ci)
       CI_MODE=1
       PROFILE="smoke"
-      NO_ACTIVATE=1
+      # A CI VM has no user to disturb, and WebKit pauses requestAnimationFrame
+      # in windows that never become active, so CI activates app windows.
+      NO_ACTIVATE=0
       ALLOW_OCCLUDED=1
       PREFLIGHT_MODE="relax"
       VERIFY=1
