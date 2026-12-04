@@ -12,8 +12,6 @@ dist/
 *.app/
 *.log
 results/*/
-!results/smoke/
-!results/smoke/**
 apps/web/dist/
 apps/electron/out/
 apps/tauri/src-tauri/target/
@@ -28,5 +26,3 @@ apps/electrobun/.hutch/
 apps/electrobun/.cottontail-tmp/
 runner/.build/
 !screenshots/*.png
-!results/smoke/
-!results/smoke/**

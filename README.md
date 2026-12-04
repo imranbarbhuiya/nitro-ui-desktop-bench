@@ -215,6 +215,6 @@ runner/               External Swift benchmark runner
 scripts/              build-all.sh, run-smoke.sh, run-full.sh, generate-chart.py, svg-to-png.swift
 spec/                 SPEC.md, FAIRNESS.md, versions.json, golden.py
 screenshots/          In-process 2x PNG captures + comparison.png
-results/smoke/        Archived preliminary smoke JSONs, summaries, and sample chart
+results/              Run output (gitignored): raw JSON, summary.md, chart.svg/png per run
 .github/workflows/    bench.yml (CI VM build & quick smoke check)
 ```
