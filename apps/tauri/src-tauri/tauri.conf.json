@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BenchTauri",
+  "version": "1.0.0",
+  "identifier": "dev.bench.tauri",
+  "build": {
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Desktop Bench (tauri)",
+        "width": 1100,
+        "height": 700,
+        "resizable": false,
+        "center": true,
+        "visible": false,
+        "theme": "Light",
+        "backgroundColor": "#FFFFFF"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "macOS": {
+      "minimumSystemVersion": "14.0"
+    }
+  }
+}

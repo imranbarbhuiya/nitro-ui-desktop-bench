@@ -1,0 +1,20 @@
+{
+  "aborted" : false,
+  "app" : "appkit",
+  "mountAllMs" : [
+    282.754041,
+    266.095542
+  ],
+  "mountDroppedFirstMs" : [
+    266.095542
+  ],
+  "reps" : 2,
+  "round" : 0,
+  "unmountAllMs" : [
+    187.894084,
+    135.901916
+  ],
+  "unmountDroppedFirstMs" : [
+    135.901916
+  ]
+}

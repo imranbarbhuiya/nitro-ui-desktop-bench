@@ -1,0 +1,97 @@
+{
+  "aborted" : false,
+  "app" : "swiftui",
+  "appReportedOccluded" : true,
+  "burnMs" : 0,
+  "displaySlept" : false,
+  "idleCpuMs" : 42.156417,
+  "idleDurationS" : 1,
+  "maxOcclusionFraction" : 1,
+  "memAfterScroll" : {
+    "processCount" : 1,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 162186248,
+        "pid" : 51311,
+        "ppid" : 51285,
+        "responsiblePid" : 1745,
+        "rssBytes" : 143687680,
+        "systemTimeNs" : 313826041,
+        "userTimeNs" : 1062669333
+      }
+    ],
+    "totalPhysFootprintBytes" : 162186248,
+    "totalRssBytes" : 143687680,
+    "tsNs" : 205928856487625,
+    "windowServerRssBytes" : 114458624
+  },
+  "memBaseline" : {
+    "footprintToolTotalBytes" : 142606336,
+    "processCount" : 1,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 142476296,
+        "pid" : 51311,
+        "ppid" : 51285,
+        "responsiblePid" : 1745,
+        "rssBytes" : 141361152,
+        "systemTimeNs" : 43859958,
+        "userTimeNs" : 187499083
+      }
+    ],
+    "totalPhysFootprintBytes" : 142476296,
+    "totalRssBytes" : 141361152,
+    "tsNs" : 205924468420791,
+    "windowServerRssBytes" : 109199360
+  },
+  "memPostScroll" : {
+    "processCount" : 1,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 75940872,
+        "pid" : 51311,
+        "ppid" : 51285,
+        "responsiblePid" : 1745,
+        "rssBytes" : 140967936,
+        "systemTimeNs" : 315004916,
+        "userTimeNs" : 1064300666
+      }
+    ],
+    "totalPhysFootprintBytes" : 75940872,
+    "totalRssBytes" : 140967936,
+    "tsNs" : 205929897279333,
+    "windowServerRssBytes" : 114196480
+  },
+  "newExternalHelperPidsAtBaseline" : [
+
+  ],
+  "round" : 0,
+  "scrollBlankRowFrames" : 0,
+  "scrollBlankRowsSupported" : true,
+  "scrollCpuMs" : 1089.063208,
+  "scrollDurationMs" : 3004.569917,
+  "scrollFinalOffset" : 12000,
+  "scrollFrameStats" : {
+    "count" : 359,
+    "effectiveFps" : 119.81748135169124,
+    "maxMs" : 21.331,
+    "over15xCount" : 1,
+    "over15xPct" : 0.2785515320334262,
+    "p50Ms" : 8.332917,
+    "p95Ms" : 8.3736297,
+    "p99Ms" : 9.684285140000013,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "scrollTargetDistance" : 12000,
+  "scrollTotalBlankSlots" : 0,
+  "unattributedNewWebKitOrHelperPids" : [
+
+  ],
+  "windowServerBaselineRssBytes" : 106233856,
+  "windowServerDeltaAfterScrollRssBytes" : 8224768,
+  "windowServerDeltaPostScrollRssBytes" : 7962624
+}

@@ -1,0 +1,10 @@
+{
+  "aborted" : false,
+  "app" : "nitro-ui",
+  "cgWindowMs" : 300.913208,
+  "droppedWarmup" : false,
+  "firstFrameMs" : 387.442666,
+  "rowCount" : 100000,
+  "runIndex" : 1,
+  "visibleRows" : 11
+}

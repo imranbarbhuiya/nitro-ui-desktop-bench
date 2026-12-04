@@ -1,0 +1,8 @@
+{
+  "abortReason" : "missing_first_frame_timeout",
+  "aborted" : true,
+  "app" : "tauri",
+  "cgWindowMs" : 233.396292,
+  "droppedWarmup" : false,
+  "runIndex" : 1
+}

@@ -1,0 +1,11 @@
+{
+  "app" : "swiftui",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 2,
+  "hitchTimeRatioMsPerS" : 5.539622064739558,
+  "maxHitchMs" : 8.333291,
+  "round" : 0,
+  "scrollDurationS" : 3.008583583,
+  "totalHitchDurationMs" : 16.666415999999998
+}

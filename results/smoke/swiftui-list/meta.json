@@ -1,0 +1,114 @@
+{
+  "apps" : [
+    "swiftui"
+  ],
+  "config" : {
+    "allow_occluded" : true,
+    "burn_ms" : 0,
+    "cooldown_s" : 1,
+    "idle_s" : 1,
+    "mount_pause_ms" : 250,
+    "mount_reps" : 2,
+    "no_activate" : true,
+    "rounds" : 1,
+    "scroll_s" : 3,
+    "scroll_speed_pt_per_s" : 4000,
+    "startup_runs" : 2,
+    "update_s" : 1,
+    "warmup_s" : 1,
+    "xctrace" : true
+  },
+  "git" : {
+    "commit" : "uncommitted",
+    "dirty" : true
+  },
+  "machine" : {
+    "arch" : "arm64",
+    "cores" : 8,
+    "cpu" : "Apple M3",
+    "display_logical" : "1512x982",
+    "display_max_fps" : 120,
+    "display_scale" : 2,
+    "memory_gb" : 24,
+    "model" : "Mac15,3",
+    "os_build" : "26B131",
+    "os_version" : "27.2.1",
+    "refresh_interval_ms" : 8.3333333333333339
+  },
+  "preflight" : {
+    "display_awake" : true,
+    "load_1m" : 48.5107421875,
+    "load_threshold" : 4,
+    "power_source" : "AC Power",
+    "screen_unlocked" : true,
+    "strict" : false,
+    "thermal_state" : "nominal",
+    "warnings" : [
+      "load_1m=48.51>4.0"
+    ]
+  },
+  "profile" : "smoke",
+  "responsibility_api_available" : true,
+  "timestamp" : "2026-12-04T05:01:17Z",
+  "versions" : {
+    "apps" : {
+      "appkit" : {
+        "framework" : "AppKit (NSTableView)",
+        "sdk" : "macOS 27.2 (target arm64-apple-macosx14.0)"
+      },
+      "electrobun" : {
+        "bundled_bun" : "1.4.4",
+        "electrobun" : "2.0.8",
+        "hutch" : "0.31.0",
+        "note" : "stable build produces a 32 MB zstd self-extractor stub that expands to 104 MB installed .app on first run",
+        "renderer" : "native (system WKWebView, bundleCEF=false)",
+        "web_bundle" : "shared with electron & tauri"
+      },
+      "electron" : {
+        "@electron\/packager" : "20.3.1",
+        "@tanstack\/react-virtual" : "3.14.32",
+        "electron" : "45.6.1",
+        "packaging" : "asar=true, sandbox=true, contextIsolation=true, nodeIntegration=false",
+        "react" : "19.3.1",
+        "react-dom" : "19.3.1",
+        "vite" : "8.4.1"
+      },
+      "gpui" : {
+        "features" : "font-kit, runtime_shaders (no MetalToolchain component installed)",
+        "gpui" : "0.2.2",
+        "release_profile" : "opt-level=3, lto=thin, codegen-units=1, strip=true"
+      },
+      "nitro-ui" : {
+        "nitro-hermes" : "0.3.0",
+        "nitro-ui-cli" : "0.3.0",
+        "nitro-ui-core" : "0.3.0",
+        "nitro-ui-desktop" : "0.0.2",
+        "nitro-ui-macos" : "0.0.2",
+        "nitro-ui-renderer" : "0.3.0",
+        "react" : "19.3.0"
+      },
+      "swiftui" : {
+        "alternative_tested" : "ScrollView + LazyVStack (via SWIFTUI_IMPL=lazyvstack)",
+        "framework" : "SwiftUI (List, backed by NSTableView)",
+        "sdk" : "macOS 27.2 (target arm64-apple-macosx14.0)"
+      },
+      "tauri" : {
+        "release_profile" : "opt-level=s, lto=true, codegen-units=1, panic=abort, strip=true",
+        "tao" : "0.38.0",
+        "tauri" : "2.13.0",
+        "tauri-build" : "2.8.0",
+        "web_bundle" : "shared with electron (React 19.3.1 + @tanstack\/react-virtual 3.14.32 + Vite 8.4.1)",
+        "wry" : "0.58.2"
+      }
+    },
+    "toolchains" : {
+      "bun" : "1.4.5",
+      "cargo" : "1.100.0 (3acc79c0c 2026-11-05)",
+      "node" : "24.19.0",
+      "npm" : "11.17.0",
+      "rustc" : "1.100.0 (0ef1bc386 2026-11-09)",
+      "swift" : "6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
+      "xcode" : "27.2 (27B52)"
+    }
+  }
+}

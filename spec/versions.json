@@ -1,0 +1,61 @@
+{
+  "toolchains": {
+    "swift": "6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
+    "xcode": "27.2 (27B52)",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
+    "bun": "1.4.5",
+    "node": "24.19.0",
+    "npm": "11.17.0"
+  },
+  "apps": {
+    "appkit": {
+      "framework": "AppKit (NSTableView)",
+      "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)"
+    },
+    "swiftui": {
+      "framework": "SwiftUI (ScrollView + LazyVStack)",
+      "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)",
+      "alternative_tested": "List (backed by NSTableView, via SWIFTUI_IMPL=list)"
+    },
+    "nitro-ui": {
+      "nitro-ui-macos": "0.0.2",
+      "nitro-ui-desktop": "0.0.2",
+      "nitro-ui-core": "0.3.0",
+      "nitro-ui-renderer": "0.3.0",
+      "nitro-ui-cli": "0.3.0",
+      "nitro-hermes": "0.3.0",
+      "react": "19.3.0"
+    },
+    "electron": {
+      "electron": "45.6.1",
+      "@electron/packager": "20.3.1",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "@tanstack/react-virtual": "3.14.32",
+      "vite": "8.4.1",
+      "packaging": "asar=true, sandbox=true, contextIsolation=true, nodeIntegration=false"
+    },
+    "tauri": {
+      "tauri": "2.13.0",
+      "tauri-build": "2.8.0",
+      "wry": "0.58.2",
+      "tao": "0.38.0",
+      "web_bundle": "shared with electron (React 19.3.1 + @tanstack/react-virtual 3.14.32 + Vite 8.4.1)",
+      "release_profile": "opt-level=s, lto=true, codegen-units=1, panic=abort, strip=true"
+    },
+    "gpui": {
+      "gpui": "0.2.2",
+      "features": "font-kit, runtime_shaders (no MetalToolchain component installed)",
+      "release_profile": "opt-level=3, lto=thin, codegen-units=1, strip=true"
+    },
+    "electrobun": {
+      "electrobun": "2.0.8",
+      "hutch": "0.31.0",
+      "bundled_bun": "1.4.4",
+      "renderer": "native (system WKWebView, bundleCEF=false)",
+      "web_bundle": "shared with electron & tauri",
+      "note": "stable build produces a 32 MB zstd self-extractor stub that expands to 104 MB installed .app on first run"
+    }
+  }
+}

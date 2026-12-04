@@ -1,0 +1,11 @@
+{
+  "app" : "appkit",
+  "available" : true,
+  "burnMs" : 12,
+  "hitchCount" : 209,
+  "hitchTimeRatioMsPerS" : 603.646799456893,
+  "maxHitchMs" : 74.999625,
+  "round" : 0,
+  "scrollDurationS" : 3.0232583749999997,
+  "totalHitchDurationMs" : 1824.980241999997
+}

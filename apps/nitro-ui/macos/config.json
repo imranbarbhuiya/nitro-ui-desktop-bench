@@ -1,0 +1,9 @@
+{
+  "name": "BenchNitroUI",
+  "product": "BenchNitroUI",
+  "bundleId": "dev.bench.nitroui",
+  "version": "1.0.0",
+  "buildNumber": "1",
+  "minimumMacOS": "14.0",
+  "icon": "macos/AppIcon.icns"
+}
