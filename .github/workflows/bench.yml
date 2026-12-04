@@ -1,0 +1,124 @@
+name: Benchmark Smoke Check (CI VM)
+
+# NOTE: GitHub-hosted standard macOS arm64 runners are virtual machines (~3 vCPU,
+# 7 GB RAM, paravirtualized display/GPU, no ProMotion). Timing numbers from CI are
+# NOT comparable to bare-metal Mac hardware. This workflow exists strictly as an
+# integration smoke check: every app must build, launch, render row 0, and finish
+# every benchmark phase without errors.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: bench-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Build & Quick Smoke (CI VM)
+    # nitro-ui-macos@0.0.2 requires Xcode 27+ (Swift 6.4+). Use `macos-latest`
+    # once it ships Xcode 27 by default, or when running `--only` without nitro-ui.
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    env:
+      CARGO_BUILD_JOBS: "4"
+      PRUNE_INTERMEDIATES: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect CI VM hardware, Xcode, and disk space
+        run: |
+          echo "=== Hardware & OS ==="
+          sysctl -n hw.model machdep.cpu.brand_string hw.ncpu hw.memsize
+          sw_vers
+          df -h .
+          echo "=== Xcode & Swift ==="
+          xcode-select -p
+          xcodebuild -version
+          swift --version
+          echo "=== MetalToolchain & Displays ==="
+          if xcrun metal --version 2>&1; then
+            echo "METAL_TOOLCHAIN=installed" >> "$GITHUB_ENV"
+          else
+            echo "MetalToolchain not preinstalled on this runner; GPUI will use opt-in runtime_shaders fallback in CI."
+            echo "METAL_TOOLCHAIN=missing" >> "$GITHUB_ENV"
+          fi
+          system_profiler SPDisplaysDataType || true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run prerequisite check
+        run: |
+          EXTRA=()
+          if [ "${METAL_TOOLCHAIN:-missing}" != "installed" ]; then
+            EXTRA+=(--allow-runtime-shaders)
+          fi
+          ./bench --ci --auto-install-hutch --prune "${EXTRA[@]}" --check-only
+
+      - name: Build all apps and run quick smoke benchmark
+        id: bench
+        run: |
+          OUT_DIR="results/ci-smoke-${{ github.run_id }}"
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          EXTRA=()
+          if [ "${METAL_TOOLCHAIN:-missing}" != "installed" ]; then
+            EXTRA+=(--allow-runtime-shaders)
+          fi
+          # --ci implies:
+          #   --quick --no-activate --allow-occluded --relax-preflight --verify
+          #   --label "CI VM — not comparable to real hardware"
+          #   and probes whether GPUI can render a Metal frame on the VM's
+          #   paravirtualized GPU (marking it unsupported in CI rather than
+          #   failing the whole suite if Metal/MTLCompilerService is unavailable).
+          ./bench \
+            --ci \
+            --prune \
+            --auto-install-hutch \
+            --out "${OUT_DIR}" \
+            "${EXTRA[@]}"
+
+      - name: Publish job summary
+        if: always() && steps.bench.outputs.out_dir != ''
+        run: |
+          OUT_DIR="${{ steps.bench.outputs.out_dir }}"
+          {
+            echo "> **CI VM — not comparable to real hardware.** Standard GitHub macOS runners are shared VMs (~3 vCPU / 7 GB RAM, no ProMotion, paravirtualized GPU). Use this run only to verify builds, launches, row-0 rendering, and benchmark completion."
+            echo ""
+            if [ -f "${OUT_DIR}/summary.md" ]; then
+              cat "${OUT_DIR}/summary.md"
+            else
+              echo "_No summary.md was produced — inspect the build/run logs above._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results and charts
+        if: always() && steps.bench.outputs.out_dir != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-smoke-ci-vm-${{ github.run_id }}
+          path: |
+            ${{ steps.bench.outputs.out_dir }}/meta.json
+            ${{ steps.bench.outputs.out_dir }}/summary.json
+            ${{ steps.bench.outputs.out_dir }}/summary.md
+            ${{ steps.bench.outputs.out_dir }}/chart.svg
+            ${{ steps.bench.outputs.out_dir }}/chart.png
+            ${{ steps.bench.outputs.out_dir }}/raw/
+          if-no-files-found: warn
+          retention-days: 30
