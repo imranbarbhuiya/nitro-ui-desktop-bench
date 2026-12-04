@@ -15,9 +15,9 @@ elif [ -x "$HUTCH_HOME_DIR/bin/hutch" ]; then
   RESOLVED_HUTCH="$HUTCH_HOME_DIR/bin/hutch"
 elif [ "${ELECTROBUN_AUTO_INSTALL_HUTCH:-0}" = "1" ]; then
   echo "Installing Hutch into isolated $HUTCH_HOME_DIR (without touching your shell profile)..."
-  mkdir -p "$HUTCH_HOME_DIR"
-  env HOME="$HUTCH_HOME_DIR" HUTCH_HOME="$HUTCH_HOME_DIR" \
-    sh -c 'curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh'
+  mkdir -p "$(dirname "$HUTCH_HOME_DIR")"
+  curl -fsSL https://hutch.blackboard.sh/hutch/install.sh \
+    | sh -s -- --version 0.31.0 --hutch-home "$HUTCH_HOME_DIR" --no-modify-path
   RESOLVED_HUTCH="$HUTCH_HOME_DIR/bin/hutch"
   if [ ! -x "$RESOLVED_HUTCH" ]; then
     echo "ERROR: Hutch install succeeded but binary not found at $RESOLVED_HUTCH" >&2
@@ -28,9 +28,8 @@ else
 ERROR: Hutch CLI (required to build Electrobun 2.x apps) was not found.
 
 Install it into an isolated repo-local directory (without modifying ~/.zshrc):
-  mkdir -p "$ROOT/build/hutch-home"
-  HOME="$ROOT/build/hutch-home" HUTCH_HOME="$ROOT/build/hutch-home" \\
-    sh -c 'curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh'
+  curl -fsSL https://hutch.blackboard.sh/hutch/install.sh \\
+    | sh -s -- --version 0.31.0 --hutch-home "$ROOT/build/hutch-home" --no-modify-path
 
 Or pass ELECTROBUN_AUTO_INSTALL_HUTCH=1 to have this script install it into build/hutch-home.
 MSG
