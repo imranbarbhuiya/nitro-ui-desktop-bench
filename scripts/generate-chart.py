@@ -121,7 +121,13 @@ def build_svg(
     update_s = cfg.get("update_s", 2)
 
     banner = override_banner or meta.get("banner_label")
-    banner_kind = "ci" if banner else ("smoke" if profile != "full" else None)
+    # The --ci preset sets a "CI VM" label; any other --label is a plain caption on a full run.
+    if banner and "CI VM" in banner:
+        banner_kind = "ci"
+    elif profile != "full":
+        banner_kind = "smoke"
+    else:
+        banner_kind = "label" if banner else None
     if not banner and profile != "full":
         banner = (
             f"QUICK / SMOKE RUN ({profile}) — short sample durations; "
@@ -400,12 +406,14 @@ def build_svg(
         f'font-family=\'{FONT_MONO}\' font-size="10.5" font-weight="600" fill="{pill_ink}">{esc(pill_text)}</text>'
     )
 
-    # Optional warning banner (CI VM or smoke run)
+    # Optional banner: a warning for CI VM or smoke runs, a plain caption for other labels
     if banner:
         by = outer_pad + header_h - 4
-        bfill = "#FEE2E2" if banner_kind == "ci" else "#FEF3C7"
-        bstroke = "#FCA5A5" if banner_kind == "ci" else "#F59E0B"
-        bink = "#991B1B" if banner_kind == "ci" else "#92400E"
+        bfill, bstroke, bink = {
+            "ci": ("#FEE2E2", "#FCA5A5", "#991B1B"),
+            "smoke": ("#FEF3C7", "#F59E0B", "#92400E"),
+        }.get(banner_kind, ("#F1F5F9", "#CBD5E1", "#334155"))
+        banner_text = esc(banner) if banner_kind == "label" else f"⚠ {esc(banner)}"
         parts.append(
             f'<rect x="{outer_pad}" y="{by}" width="{width - outer_pad * 2}" height="{banner_h}" rx="7" '
             f'fill="{bfill}" stroke="{bstroke}" stroke-width="1.2"/>'
@@ -413,7 +421,7 @@ def build_svg(
         parts.append(
             f'<text x="{width / 2:.1f}" y="{by + 22}" text-anchor="middle" '
             f'font-family=\'{FONT_SANS}\' font-size="12.5" font-weight="600" fill="{bink}">'
-            f"⚠ {esc(banner)}</text>"
+            f"{banner_text}</text>"
         )
 
     # Panels
