@@ -1,0 +1,14 @@
+{
+  "app" : "electrobun",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 0,
+  "hitchTimeRatioMsPerS" : 0,
+  "hitches" : [
+
+  ],
+  "maxHitchMs" : 0,
+  "round" : 1,
+  "scrollDurationS" : 10.002,
+  "totalHitchDurationMs" : 0
+}

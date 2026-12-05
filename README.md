@@ -2,14 +2,24 @@
 
 A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing seven desktop UI frameworks (eight reported entries, because SwiftUI is reported with **both** `List` and `LazyVStack`) rendering the exact same **100,000-row virtualized list** and **2,000-row non-virtualized mount/unmount overlay**, built in Release mode and measured by a single external Swift runner (`runner/main.swift`).
 
-> **Disclosure**: The maintainer of this repository also maintains the community macOS port of NitroUI (`nitro-ui-macos` and `nitro-ui-desktop`). To keep this benchmark fair and inspectable:
-> - Every framework follows its own official documentation for large lists, release packaging, and performance ([`spec/FAIRNESS.md`](spec/FAIRNESS.md)).
-> - Both SwiftUI `List` (Apple's primary list container) and `ScrollView` + `LazyVStack` are kept and reported — never cherry-picked.
-> - All three web-based shells (`electron`, `tauri`, `electrobun`) run the **exact same** compiled Vite/React bundle (`apps/web/dist`), verified by SHA-256 in every run's `meta.json`.
-> - Raw per-sample JSON (including every frame interval and full process breakdown) is saved next to every summary and chart.
-> - Where NitroUI loses is listed first and plainly below.
+> **Disclosure**: the maintainer of this benchmark also maintains `nitro-ui-macos` and `nitro-ui-desktop`, the NitroUI packages for macOS. To keep the comparison fair and checkable:
+> - Every framework follows its own official documentation for large lists, release builds and performance ([`spec/FAIRNESS.md`](spec/FAIRNESS.md)).
+> - SwiftUI is reported twice, with `List` and with `ScrollView` + `LazyVStack`, rather than picking the faster one.
+> - Electron, Tauri and Electrobun run the same compiled web bundle (`apps/web/dist`), checked by SHA-256 in every run's `meta.json`.
+> - Raw per-sample data is published next to every summary and chart.
+> - Where NitroUI loses is listed plainly below.
 
-> **Status — No Final Numbers Published Yet**: Publication-grade numbers require a full run (`./bench`) on an idle, AC-powered Mac with Xcode's `MetalToolchain` installed so GPUI runs with precompiled shaders. Final results are intentionally omitted from this README until that clean run is recorded. Clone and run `./bench` (or `./bench --quick`) to measure directly on your own Mac.
+---
+
+## Latest Results
+
+![Benchmark chart: 14-inch M3 MacBook Pro, nitro-ui-macos 0.0.3](docs/results/2026-12-05-m3/chart.png)
+
+- **Last updated**: 2026-12-05 15:44 UTC, full profile, benchmark commit `3fd1f43`.
+- **Ran on**: 14-inch MacBook Pro (`Mac15,3`), Apple M3 (8 cores), 24 GB RAM, macOS 27.2.1 (`26B131`), built-in 120 Hz display, AC power, Xcode 27.2. Preflight: thermal state nominal, screen unlocked, 1-minute load 3.92.
+- **Details**: [summary tables](docs/results/2026-12-05-m3/summary.md), [machine and toolchain metadata](docs/results/2026-12-05-m3/meta.json), [raw samples](docs/results/2026-12-05-m3/raw).
+
+Numbers depend on the machine. Run `./bench` to measure on yours.
 
 ---
 
@@ -32,14 +42,15 @@ Individual captures:
 
 ## Where NitroUI Loses
 
-Before reading any chart or running your own pass, here are the structural areas where `nitro-ui` trails other frameworks in this suite (observed across preliminary smoke checks; exact numbers depend on your hardware and full run):
+From the latest results above (8 entries, lower is better):
 
-1. **Non-virtualized 2,000-row mount (Metric G) — slowest of all seven.** Materializing 2,000 React elements across Hermes/JSI, native layout nodes, and AppKit views is an order of magnitude slower than browser DOM creation (Electron, Tauri, Electrobun) and multiple times slower than GPUI, SwiftUI, and pure AppKit.
-2. **Bundle size vs native, Tauri, and GPUI (Metric A).** Bundling Hermes plus the default `nitro-ui-macos create` runtime (`~16 MB` on disk; ~5.5 MB zip) makes the `.app` dramatically larger than pure AppKit (`<200 KB`), SwiftUI (`~210 KB`), Tauri (`~3 MB`), and GPUI (`~4 MB`). It is smaller than Electrobun (`~92 MB` unpacked, `~32 MB` stub) and Electron (`~252 MB`).
-3. **Warm start vs native and GPUI (Metric B).** Validating and marshaling 100,000 `ListDataSource` item descriptors from JS into the native snapshot before first frame makes startup noticeably slower than pure AppKit, SwiftUI, and GPUI.
-4. **Memory footprint vs native and GPUI (Metric C).** Hosting the Hermes runtime and JS-side 100,000-row dataset takes roughly 2×+ the baseline physical footprint of AppKit, SwiftUI (`LazyVStack`), and GPUI (though substantially less than WebKit-based Tauri/Electrobun and Chromium-based Electron, without WebKit's large mid-scroll graphics spike).
-5. **Scroll CPU vs GPUI, SwiftUI (`LazyVStack`), and AppKit (Metric E).** Once AppKit's non-idiomatic `drawBackground(in:)` override was removed (see [`spec/FAIRNESS.md`](spec/FAIRNESS.md)), pure AppKit, SwiftUI (`LazyVStack`), and Metal-rendered GPUI all spend less CPU scrolling 120 Hz frames than NitroUI's React/Hermes cell binding.
-6. **Per-frame counter update CPU (Metric F).** Reconciling a single text label update once per frame through React/Hermes costs more CPU per 1,000 updates than GPUI, AppKit, Tauri, and SwiftUI (`LazyVStack`), while beating Electrobun and Electron.
+1. **Warm start: 410 ms, 6th.** AppKit starts in 246 ms, SwiftUI `LazyVStack` in 259 ms and GPUI in 265 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (490 ms) and Electrobun (553 ms).
+2. **App size: 16.2 MB, 6th.** AppKit is 176 KB, SwiftUI 212 KB, Tauri 3.2 MB and GPUI 4.0 MB, because NitroUI bundles Hermes and the default `nitro-ui-macos create` dependencies. It is smaller than Electrobun (104 MB) and Electron (252 MB).
+3. **Memory: 111 MB, 5th.** AppKit uses 47 MB, SwiftUI `LazyVStack` 50 MB and GPUI 101 MB, for the Hermes runtime and the JS copy of the 100,000-row dataset. It stays flat while scrolling (112 MB peak), while the web shells grow to 238 to 499 MB.
+4. **Mounting 2,000 rows: 92 ms, 4th.** The web shells mount 2,000 DOM nodes in 21 to 41 ms. NitroUI ties GPUI (93 ms) and beats SwiftUI (225 ms) and AppKit (262 ms).
+5. **Update CPU: 1,223 ms per 1,000 counter updates, 2nd.** AppKit uses 1,113 ms.
+
+NitroUI has the lowest scroll CPU (2,216 ms, next is SwiftUI `LazyVStack` at 2,448 ms), the second-lowest idle CPU (15.3 ms, after AppKit's 13.5 ms), and holds 120 Hz while scrolling (p99 frame interval 8.38 ms).
 
 ---
 
@@ -212,9 +223,10 @@ apps/
   gpui/               GPUI 0.2.2 Metal app (uniform_list, default precompiled shaders)
   electrobun/         Electrobun 2.0.8 app embedding apps/web/dist (native WKWebView)
 runner/               External Swift benchmark runner
-scripts/              build-all.sh, run-smoke.sh, run-full.sh, generate-chart.py, svg-to-png.swift
+scripts/              build-all.sh, run-smoke.sh, run-full.sh, capture-screenshots.sh, generate-chart.py, svg-to-png.swift
 spec/                 SPEC.md, FAIRNESS.md, versions.json, golden.py
 screenshots/          In-process 2x PNG captures + comparison.png
 results/              Run output (gitignored): raw JSON, summary.md, chart.svg/png per run
+docs/results/         The published run shown above
 .github/workflows/    bench.yml (CI VM build & quick smoke check)
 ```

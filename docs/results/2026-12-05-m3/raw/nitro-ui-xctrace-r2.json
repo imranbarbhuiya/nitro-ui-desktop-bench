@@ -1,0 +1,78 @@
+{
+  "app" : "nitro-ui",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 13,
+  "hitchTimeRatioMsPerS" : 29.14228130126744,
+  "hitches" : [
+    {
+      "durationMs" : 191.665708,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 1416.791708
+    },
+    {
+      "durationMs" : 8.333208,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 1616.790708
+    },
+    {
+      "durationMs" : 8.333333,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 1725.123166
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 2291.7855
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 3400.11025
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 3658.44175
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 5400.09475
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 6183.422041
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 6400.087166
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 9400.064083
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 9916.726708
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 10400.05625
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (70948)",
+      "startMs" : 10850.052791
+    }
+  ],
+  "maxHitchMs" : 191.665708,
+  "round" : 2,
+  "scrollDurationS" : 10.008315957999999,
+  "totalHitchDurationMs" : 291.6651589999999
+}

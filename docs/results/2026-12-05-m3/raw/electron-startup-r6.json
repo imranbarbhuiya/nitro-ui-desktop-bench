@@ -1,0 +1,11 @@
+{
+  "aborted" : false,
+  "app" : "electron",
+  "cgWindowMs" : 322.762541,
+  "droppedWarmup" : false,
+  "firstFrameMs" : 428.637083,
+  "row0Title" : "Elena Meyer — Event Loop #0",
+  "rowCount" : 100000,
+  "runIndex" : 6,
+  "visibleRows" : 16
+}

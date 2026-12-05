@@ -1,0 +1,21 @@
+{
+  "aborted" : false,
+  "app" : "gpui",
+  "cpuMs" : 1379.162085,
+  "cpuMsPer1000Updates" : 2294.77884359401,
+  "durationMs" : 5000.010125,
+  "frameStats" : {
+    "count" : 600,
+    "effectiveFps" : 120.19975659549289,
+    "maxMs" : 10.407,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.325833,
+    "p95Ms" : 9.889124999999998,
+    "p99Ms" : 10.29319601,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "round" : 0,
+  "updates" : 601
+}

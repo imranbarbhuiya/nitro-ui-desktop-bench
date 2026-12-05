@@ -1,0 +1,43 @@
+{
+  "app" : "nitro-ui",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 6,
+  "hitchTimeRatioMsPerS" : 23.313490677262184,
+  "hitches" : [
+    {
+      "durationMs" : 191.665708,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 1397.794
+    },
+    {
+      "durationMs" : 8.333166,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 1597.792916
+    },
+    {
+      "durationMs" : 8.333083,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 1681.125666
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 2247.787916
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 10381.058125
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchNitroUI (67375)",
+      "startMs" : 10839.387916
+    }
+  ],
+  "maxHitchMs" : 191.665708,
+  "round" : 1,
+  "scrollDurationS" : 10.00844675,
+  "totalHitchDurationMs" : 233.33183
+}

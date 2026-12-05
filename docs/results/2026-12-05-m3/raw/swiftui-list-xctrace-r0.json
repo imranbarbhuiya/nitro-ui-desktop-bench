@@ -1,0 +1,33 @@
+{
+  "app" : "swiftui-list",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 4,
+  "hitchTimeRatioMsPerS" : 17.48502502013996,
+  "hitches" : [
+    {
+      "durationMs" : 149.99925,
+      "process" : "BenchSwiftUI (62554)",
+      "startMs" : 1346.216833
+    },
+    {
+      "durationMs" : 8.33325,
+      "process" : "BenchSwiftUI (62554)",
+      "startMs" : 1504.549375
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (62554)",
+      "startMs" : 1537.882375
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (62554)",
+      "startMs" : 2071.211583
+    }
+  ],
+  "maxHitchMs" : 149.99925,
+  "round" : 0,
+  "scrollDurationS" : 10.008511958,
+  "totalHitchDurationMs" : 174.999082
+}

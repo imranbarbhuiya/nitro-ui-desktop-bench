@@ -1,0 +1,53 @@
+{
+  "app" : "swiftui-lazyvstack",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 8,
+  "hitchTimeRatioMsPerS" : 18.31801311297738,
+  "hitches" : [
+    {
+      "durationMs" : 124.999375,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 1307.598125
+    },
+    {
+      "durationMs" : 8.333125,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 1432.5975
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 1999.259708
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 5882.563208
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 6457.558916
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 8457.5435
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 10882.524708
+    },
+    {
+      "durationMs" : 8.333208,
+      "process" : "BenchSwiftUI (70492)",
+      "startMs" : 10899.191291
+    }
+  ],
+  "maxHitchMs" : 124.999375,
+  "round" : 2,
+  "scrollDurationS" : 10.008299583,
+  "totalHitchDurationMs" : 183.33216300000004
+}

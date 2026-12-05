@@ -1,0 +1,240 @@
+{
+  "aborted" : false,
+  "app" : "electron",
+  "appReportedOccluded" : false,
+  "burnMs" : 0,
+  "displaySlept" : false,
+  "idleCpuMs" : 261.086832,
+  "idleDurationS" : 30,
+  "maxOcclusionFraction" : 0,
+  "memAfterScroll" : {
+    "processCount" : 5,
+    "processes" : [
+      {
+        "name" : "BenchElectron",
+        "physFootprintBytes" : 41273024,
+        "pid" : 67607,
+        "ppid" : 54595,
+        "responsiblePid" : 67607,
+        "rssBytes" : 160071680,
+        "systemTimeNs" : 215840708,
+        "userTimeNs" : 298481000
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 109888568,
+        "pid" : 67623,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 83673088,
+        "systemTimeNs" : 398089416,
+        "userTimeNs" : 988828166
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 7095160,
+        "pid" : 67624,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 48971776,
+        "systemTimeNs" : 22016833,
+        "userTimeNs" : 48552416
+      },
+      {
+        "name" : "BenchElectron Helper (Renderer)",
+        "physFootprintBytes" : 86639936,
+        "pid" : 67636,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 176439296,
+        "systemTimeNs" : 301420916,
+        "userTimeNs" : 3044975375
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097488,
+        "pid" : 67647,
+        "ppid" : 1,
+        "responsiblePid" : 67607,
+        "rssBytes" : 9601024,
+        "systemTimeNs" : 5830291,
+        "userTimeNs" : 24395291
+      }
+    ],
+    "totalPhysFootprintBytes" : 246994176,
+    "totalRssBytes" : 478756864,
+    "tsNs" : 332994583217625,
+    "windowServerRssBytes" : 114769920
+  },
+  "memBaseline" : {
+    "footprintToolTotalBytes" : 164381696,
+    "processCount" : 5,
+    "processes" : [
+      {
+        "name" : "BenchElectron",
+        "physFootprintBytes" : 41322176,
+        "pid" : 67607,
+        "ppid" : 54595,
+        "responsiblePid" : 67607,
+        "rssBytes" : 160137216,
+        "systemTimeNs" : 179366125,
+        "userTimeNs" : 195413916
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 37569592,
+        "pid" : 67623,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 78708736,
+        "systemTimeNs" : 56579458,
+        "userTimeNs" : 76424916
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 7095160,
+        "pid" : 67624,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 48971776,
+        "systemTimeNs" : 21983583,
+        "userTimeNs" : 48514625
+      },
+      {
+        "name" : "BenchElectron Helper (Renderer)",
+        "physFootprintBytes" : 76842280,
+        "pid" : 67636,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 163495936,
+        "systemTimeNs" : 45663750,
+        "userTimeNs" : 191459750
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097488,
+        "pid" : 67647,
+        "ppid" : 1,
+        "responsiblePid" : 67607,
+        "rssBytes" : 9601024,
+        "systemTimeNs" : 5830291,
+        "userTimeNs" : 24395291
+      }
+    ],
+    "totalPhysFootprintBytes" : 164926696,
+    "totalRssBytes" : 460914688,
+    "tsNs" : 332954251953791,
+    "windowServerRssBytes" : 114819072
+  },
+  "memPostScroll" : {
+    "processCount" : 5,
+    "processes" : [
+      {
+        "name" : "BenchElectron",
+        "physFootprintBytes" : 37848768,
+        "pid" : 67607,
+        "ppid" : 54595,
+        "responsiblePid" : 67607,
+        "rssBytes" : 160088064,
+        "systemTimeNs" : 218493583,
+        "userTimeNs" : 302688500
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 44106808,
+        "pid" : 67623,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 79429632,
+        "systemTimeNs" : 424601208,
+        "userTimeNs" : 1011238875
+      },
+      {
+        "name" : "BenchElectron Helper",
+        "physFootprintBytes" : 7029624,
+        "pid" : 67624,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 49004544,
+        "systemTimeNs" : 22372041,
+        "userTimeNs" : 49265041
+      },
+      {
+        "name" : "BenchElectron Helper (Renderer)",
+        "physFootprintBytes" : 86525224,
+        "pid" : 67636,
+        "ppid" : 67607,
+        "responsiblePid" : 67607,
+        "rssBytes" : 176439296,
+        "systemTimeNs" : 315476291,
+        "userTimeNs" : 3068529791
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097488,
+        "pid" : 67647,
+        "ppid" : 1,
+        "responsiblePid" : 67607,
+        "rssBytes" : 9601024,
+        "systemTimeNs" : 5830291,
+        "userTimeNs" : 24395291
+      }
+    ],
+    "totalPhysFootprintBytes" : 177607912,
+    "totalRssBytes" : 474562560,
+    "tsNs" : 333004567431041,
+    "windowServerRssBytes" : 114802688
+  },
+  "newExternalHelperPidsAtBaseline" : [
+    {
+      "name" : "SetStoreUpdateService",
+      "pid" : 67647,
+      "ppid" : 1,
+      "responsiblePid" : 67607
+    },
+    {
+      "name" : "BenchElectron Helper (Renderer)",
+      "pid" : 67636,
+      "ppid" : 67607,
+      "responsiblePid" : 67607
+    },
+    {
+      "name" : "BenchElectron Helper",
+      "pid" : 67624,
+      "ppid" : 67607,
+      "responsiblePid" : 67607
+    },
+    {
+      "name" : "BenchElectron Helper",
+      "pid" : 67623,
+      "ppid" : 67607,
+      "responsiblePid" : 67607
+    }
+  ],
+  "round" : 1,
+  "scrollBlankRowFrames" : 0,
+  "scrollBlankRowsSupported" : true,
+  "scrollCpuMs" : 4231.148209,
+  "scrollDurationMs" : 10004.699999988079,
+  "scrollFinalOffset" : 40000,
+  "scrollFrameStats" : {
+    "count" : 1200,
+    "effectiveFps" : 120.04357951776976,
+    "maxMs" : 16.19999998807907,
+    "over15xCount" : 2,
+    "over15xPct" : 0.16666666666666666,
+    "p50Ms" : 8.300000011920929,
+    "p95Ms" : 10.100000023841858,
+    "p99Ms" : 10.900000035762787,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "scrollTargetDistance" : 40000,
+  "scrollTotalBlankSlots" : 0,
+  "unattributedNewWebKitOrHelperPids" : [
+
+  ],
+  "windowServerBaselineRssBytes" : 113901568,
+  "windowServerDeltaAfterScrollRssBytes" : 868352,
+  "windowServerDeltaPostScrollRssBytes" : 901120
+}

@@ -1,0 +1,276 @@
+{
+  "aborted" : false,
+  "app" : "tauri",
+  "appReportedOccluded" : false,
+  "burnMs" : 0,
+  "displaySlept" : false,
+  "idleCpuMs" : 63.416792,
+  "idleDurationS" : 30,
+  "maxOcclusionFraction" : 0,
+  "memAfterScroll" : {
+    "processCount" : 6,
+    "processes" : [
+      {
+        "name" : "BenchTauri",
+        "physFootprintBytes" : 32343144,
+        "pid" : 64651,
+        "ppid" : 54595,
+        "responsiblePid" : 64651,
+        "rssBytes" : 111493120,
+        "systemTimeNs" : 339138333,
+        "userTimeNs" : 701516333
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097512,
+        "pid" : 64652,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 9306112,
+        "systemTimeNs" : 4392166,
+        "userTimeNs" : 19361875
+      },
+      {
+        "name" : "com.apple.WebKit.GPU",
+        "physFootprintBytes" : 74336176,
+        "pid" : 64653,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 40435712,
+        "systemTimeNs" : 489383416,
+        "userTimeNs" : 626826166
+      },
+      {
+        "name" : "com.apple.WebKit.WebContent",
+        "physFootprintBytes" : 400114648,
+        "pid" : 64659,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 168673280,
+        "systemTimeNs" : 251132083,
+        "userTimeNs" : 1724765708
+      },
+      {
+        "name" : "com.apple.WebKit.Networking",
+        "physFootprintBytes" : 6046152,
+        "pid" : 64670,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 14155776,
+        "systemTimeNs" : 17248791,
+        "userTimeNs" : 45732916
+      },
+      {
+        "name" : "com.apple.audio.SandboxHelper",
+        "physFootprintBytes" : 5292512,
+        "pid" : 64683,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 11304960,
+        "systemTimeNs" : 4929416,
+        "userTimeNs" : 16538833
+      }
+    ],
+    "totalPhysFootprintBytes" : 520230144,
+    "totalRssBytes" : 355368960,
+    "tsNs" : 332033467432666,
+    "windowServerRssBytes" : 116047872
+  },
+  "memBaseline" : {
+    "footprintToolTotalBytes" : 171786240,
+    "processCount" : 6,
+    "processes" : [
+      {
+        "name" : "BenchTauri",
+        "physFootprintBytes" : 30737512,
+        "pid" : 64651,
+        "ppid" : 54595,
+        "responsiblePid" : 64651,
+        "rssBytes" : 109641728,
+        "systemTimeNs" : 90957916,
+        "userTimeNs" : 207192875
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097512,
+        "pid" : 64652,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 9306112,
+        "systemTimeNs" : 4392166,
+        "userTimeNs" : 19361875
+      },
+      {
+        "name" : "com.apple.WebKit.GPU",
+        "physFootprintBytes" : 12485424,
+        "pid" : 64653,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 29425664,
+        "systemTimeNs" : 50853166,
+        "userTimeNs" : 94236416
+      },
+      {
+        "name" : "com.apple.WebKit.WebContent",
+        "physFootprintBytes" : 115901352,
+        "pid" : 64659,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 90226688,
+        "systemTimeNs" : 42526916,
+        "userTimeNs" : 250291125
+      },
+      {
+        "name" : "com.apple.WebKit.Networking",
+        "physFootprintBytes" : 6078920,
+        "pid" : 64670,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 14188544,
+        "systemTimeNs" : 16970875,
+        "userTimeNs" : 45615833
+      },
+      {
+        "name" : "com.apple.audio.SandboxHelper",
+        "physFootprintBytes" : 5292512,
+        "pid" : 64683,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 11304960,
+        "systemTimeNs" : 4929416,
+        "userTimeNs" : 16538833
+      }
+    ],
+    "totalPhysFootprintBytes" : 172593232,
+    "totalRssBytes" : 264093696,
+    "tsNs" : 331993144909666,
+    "windowServerRssBytes" : 112689152
+  },
+  "memPostScroll" : {
+    "processCount" : 6,
+    "processes" : [
+      {
+        "name" : "BenchTauri",
+        "physFootprintBytes" : 32277608,
+        "pid" : 64651,
+        "ppid" : 54595,
+        "responsiblePid" : 64651,
+        "rssBytes" : 111460352,
+        "systemTimeNs" : 348019208,
+        "userTimeNs" : 711097000
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2097512,
+        "pid" : 64652,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 9306112,
+        "systemTimeNs" : 4392166,
+        "userTimeNs" : 19361875
+      },
+      {
+        "name" : "com.apple.WebKit.GPU",
+        "physFootprintBytes" : 14649144,
+        "pid" : 64653,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 39075840,
+        "systemTimeNs" : 500770416,
+        "userTimeNs" : 633481833
+      },
+      {
+        "name" : "com.apple.WebKit.WebContent",
+        "physFootprintBytes" : 158057432,
+        "pid" : 64659,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 168394752,
+        "systemTimeNs" : 258917750,
+        "userTimeNs" : 1744090916
+      },
+      {
+        "name" : "com.apple.WebKit.Networking",
+        "physFootprintBytes" : 6046152,
+        "pid" : 64670,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 14155776,
+        "systemTimeNs" : 17248791,
+        "userTimeNs" : 45732916
+      },
+      {
+        "name" : "com.apple.audio.SandboxHelper",
+        "physFootprintBytes" : 5292512,
+        "pid" : 64683,
+        "ppid" : 1,
+        "responsiblePid" : 64651,
+        "rssBytes" : 11304960,
+        "systemTimeNs" : 4929416,
+        "userTimeNs" : 16538833
+      }
+    ],
+    "totalPhysFootprintBytes" : 218420360,
+    "totalRssBytes" : 353697792,
+    "tsNs" : 332043484266791,
+    "windowServerRssBytes" : 115589120
+  },
+  "newExternalHelperPidsAtBaseline" : [
+    {
+      "name" : "com.apple.audio.SandboxHelper",
+      "pid" : 64683,
+      "ppid" : 1,
+      "responsiblePid" : 64651
+    },
+    {
+      "name" : "com.apple.WebKit.Networking",
+      "pid" : 64670,
+      "ppid" : 1,
+      "responsiblePid" : 64651
+    },
+    {
+      "name" : "com.apple.WebKit.WebContent",
+      "pid" : 64659,
+      "ppid" : 1,
+      "responsiblePid" : 64651
+    },
+    {
+      "name" : "com.apple.WebKit.GPU",
+      "pid" : 64653,
+      "ppid" : 1,
+      "responsiblePid" : 64651
+    },
+    {
+      "name" : "SetStoreUpdateService",
+      "pid" : 64652,
+      "ppid" : 1,
+      "responsiblePid" : 64651
+    }
+  ],
+  "round" : 0,
+  "scrollBlankRowFrames" : 0,
+  "scrollBlankRowsSupported" : true,
+  "scrollCpuMs" : 3329.963374,
+  "scrollDurationMs" : 10016,
+  "scrollFinalOffset" : 40000,
+  "scrollFrameStats" : {
+    "count" : 601,
+    "effectiveFps" : 60.1038338658147,
+    "maxMs" : 19,
+    "over15xCount" : 601,
+    "over15xPct" : 100,
+    "p50Ms" : 17,
+    "p95Ms" : 18,
+    "p99Ms" : 19,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "scrollTargetDistance" : 40000,
+  "scrollTotalBlankSlots" : 0,
+  "unattributedNewWebKitOrHelperPids" : [
+
+  ],
+  "windowServerBaselineRssBytes" : 107085824,
+  "windowServerDeltaAfterScrollRssBytes" : 8962048,
+  "windowServerDeltaPostScrollRssBytes" : 8503296
+}
