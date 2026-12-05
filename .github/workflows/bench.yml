@@ -24,7 +24,7 @@ concurrency:
 jobs:
   smoke:
     name: Build & Quick Smoke (CI VM)
-    # nitro-ui-macos@0.0.2 requires Xcode 27+ (Swift 6.4+). Use `macos-latest`
+    # nitro-ui-macos@0.0.3 requires Xcode 27+ (Swift 6.4+). Use `macos-latest`
     # once it ships Xcode 27 by default, or when running `--only` without nitro-ui.
     runs-on: xcode-27
     timeout-minutes: 60

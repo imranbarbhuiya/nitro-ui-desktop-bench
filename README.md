@@ -52,7 +52,7 @@ Exact pinned versions live in [`spec/versions.json`](spec/versions.json) and eac
 | `appkit` | Pure Swift AppKit | macOS SDK, Swift 6 | View-based `NSTableView` + `NSTableCellView` | `swiftc -O -whole-module-optimization`, `strip -x` |
 | `swiftui-list` | SwiftUI (`List`) | macOS SDK, Swift 6 | `List` (`NSTableView`-backed) | Shared `BenchSwiftUI.app` (`SWIFTUI_IMPL=list`) |
 | `swiftui-lazyvstack` | SwiftUI (`LazyVStack`) | macOS SDK, Swift 6 | `ScrollView` + `LazyVStack` | Shared `BenchSwiftUI.app` (`SWIFTUI_IMPL=lazyvstack`) |
-| `nitro-ui` | NitroUI + Hermes | `nitro-ui-macos@0.0.2`, NitroUI `0.3.0`, React `19.3.0` | `List` + `createListDataSource` | `nitro-ui-macos build --release` (Hermes bytecode, default template deps kept) |
+| `nitro-ui` | NitroUI + Hermes | `nitro-ui-macos@0.0.3`, NitroUI `0.3.0`, React `19.3.0` | `List` + `createListDataSource` | `nitro-ui-macos build --release` (Hermes bytecode, default template deps kept) |
 | `electron` | Electron (Chromium) | `electron@45.6.1`, `@electron/packager@20.3.1` | Shared Vite `8.4.1` + `@tanstack/react-virtual@3.14.32` | Packaged `.app`, `--asar`, sandbox/contextIsolation on, DevTools disabled |
 | `tauri` | Tauri 2 (`WKWebView`) | `tauri@2.13.0`, `wry@0.58.2` | Same `apps/web/dist` bundle | Tauri-documented release profile (`opt-level = "s"`, `lto = true`, `strip = true`) |
 | `gpui` | GPUI (Metal) | `gpui@0.2.2` | `uniform_list` | `cargo build --release` with **precompiled Metal shaders** (default) |
@@ -205,7 +205,7 @@ apps/
   shared-swift/       Shared data generator, monotonic clock, display link, capture helpers
   appkit/             Pure Swift view-based NSTableView app
   swiftui/            SwiftUI app (supports both SWIFTUI_IMPL=list and lazyvstack)
-  nitro-ui/           NitroUI 0.3.0 + nitro-ui-macos@0.0.2 + nitro-ui-desktop@0.0.2
+  nitro-ui/           NitroUI 0.3.0 + nitro-ui-macos@0.0.3 + nitro-ui-desktop@0.0.3
   web/                Shared React 19 + @tanstack/react-virtual Vite production bundle
   electron/           Packaged Electron 45 app (asar, sandbox, DevTools disabled)
   tauri/              Tauri 2.13 app embedding apps/web/dist
