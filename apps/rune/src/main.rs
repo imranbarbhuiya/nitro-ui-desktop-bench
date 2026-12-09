@@ -2,8 +2,9 @@
 //! non-virtualized mount overlay, driven per frame from `AppSpec::poll`.
 
 use rune::{
-    Align, App, AppSpec, Chrome, Color, ColorScheme, Cx, El, FrameEncoded, FrameOutcome, GrowthSpec,
-    ScrollSpec, TextStyle, Tx, WindowOptions, col, el, memo, row, text,
+    Align, App, AppSpec, Chrome, Color, ColorScheme, Cx, El, FrameEncoded, FrameOutcome, FrameStage,
+    FrameStageEvent, GrowthSpec, ScrollSpec, StageBoundary, TextStyle, Tx, WindowOptions, col, el,
+    memo, row, text,
 };
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -286,6 +287,9 @@ thread_local! {
     /// Armed by `poll` with a state change (and at launch): the next `Drawn` frame sets `DRAWN`.
     static AWAIT_DRAWN: Cell<bool> = const { Cell::new(true) };
     static DRAWN: Cell<bool> = const { Cell::new(false) };
+    /// The sequence number of the display frame whose runtime step (queued input, `poll`,
+    /// commit, layout, paint) is running, or `None` between frames.
+    static FRAME_SEQ: Cell<Option<u64>> = const { Cell::new(None) };
 }
 
 fn emit(val: Value) {
@@ -313,6 +317,16 @@ fn on_frame_encoded(frame: &FrameEncoded) {
     }
 }
 
+/// Tracks whether `poll` runs inside a display frame. A resting window also runs `poll` off the
+/// display link when a timer falls due (Rune's `resting_wake`), and per-frame runs must not count
+/// those.
+fn on_frame_stage(event: &FrameStageEvent) {
+    if event.stage() == FrameStage::Runtime {
+        let inside = event.boundary() == StageBoundary::Begin;
+        FRAME_SEQ.set(event.seq().filter(|_| inside));
+    }
+}
+
 /// The presented-frame timestamp, as GPUI's app takes it (two `on_next_frame` callbacks): the
 /// start of the first frame after the one that encoded, submitted and presented the change.
 /// Until then, asks for the next display frame and returns `None`.
@@ -332,14 +346,20 @@ enum Phase {
     Rest,
     /// Run `next` once `until_ns` has passed.
     Wait { until_ns: u64, next: Box<Phase> },
+    /// Ask for the next display frame, then run `next` from it, so a run never starts in a poll
+    /// a falling-due timer ran between frames (which would count a partial first frame).
+    Prime(Box<Phase>),
+    Primed(Box<Phase>),
     StartupDone,
     Screenshot,
     MemBaseline,
     IdleStart,
     IdleEnd,
+    ScrollBegin { lifecycle: bool },
     Scroll(Box<ScrollRun>),
     MemCooldown,
     Done,
+    UpdateBegin,
     Update(Box<UpdateRun>),
     MountToggle { on: bool },
     MountAwait { on: bool, t0: u64 },
@@ -449,9 +469,9 @@ struct State {
     counter: u64,
     mounted: bool,
     phase: Phase,
-    /// The frame clock of the last `poll` that stepped a per-frame run, so follow-up poll rounds
-    /// inside one frame don't count as frames.
-    last_frame_t: f64,
+    /// The display frame of the last `poll`, so follow-up poll rounds inside one frame don't
+    /// count as frames.
+    last_frame_seq: Option<u64>,
     mount_ms: Vec<f64>,
     unmount_ms: Vec<f64>,
     reps_done: usize,
@@ -462,7 +482,7 @@ fn init() -> State {
         counter: 0,
         mounted: false,
         phase: Phase::Launch,
-        last_frame_t: -1.0,
+        last_frame_seq: None,
         mount_ms: Vec::new(),
         unmount_ms: Vec::new(),
         reps_done: 0,
@@ -489,17 +509,16 @@ fn first_frame(ts: u64) -> Phase {
     match cfg.mode.as_str() {
         "startup" => wait(cfg.hold_ms as f64, Phase::StartupDone),
         "screenshot" => wait(450.0, Phase::Screenshot),
-        "scroll" => wait(500.0, Phase::Scroll(Box::new(ScrollRun::new(false)))),
+        "scroll" => wait(500.0, primed(Phase::ScrollBegin { lifecycle: false })),
         "lifecycle" => wait(cfg.warmup_s * 1000.0, Phase::MemBaseline),
-        "update" => wait(500.0, Phase::Update(Box::new(UpdateRun {
-            start_ns: 0,
-            prev_ns: 0,
-            updates: 0,
-            intervals_ms: Vec::with_capacity((cfg.update_s * 125.0) as usize),
-        }))),
+        "update" => wait(500.0, primed(Phase::UpdateBegin)),
         "mount" => wait(500.0, Phase::MountToggle { on: true }),
         _ => Phase::Rest,
     }
+}
+
+fn primed(next: Phase) -> Phase {
+    Phase::Prime(Box::new(next))
 }
 
 fn finish(tx: &mut Tx) -> Phase {
@@ -509,10 +528,14 @@ fn finish(tx: &mut Tx) -> Phase {
 }
 
 /// Steps the benchmark at the start of each frame. Returns true when the view must re-run.
-fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
+fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
     let cfg = config();
-    let new_frame = t != s.last_frame_t;
-    s.last_frame_t = t;
+    // True only for the first `poll` inside a display frame.
+    let frame = FRAME_SEQ.get();
+    let new_frame = frame.is_some() && frame != s.last_frame_seq;
+    if frame.is_some() {
+        s.last_frame_seq = frame;
+    }
     loop {
         let phase = std::mem::replace(&mut s.phase, Phase::Rest);
         s.phase = match phase {
@@ -529,6 +552,19 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
                 if now < until_ns {
                     tx.wake_after(Duration::from_nanos(until_ns - now));
                     s.phase = Phase::Wait { until_ns, next };
+                    return false;
+                }
+                *next
+            }
+            Phase::Prime(next) => {
+                tx.wake_after(Duration::ZERO);
+                s.phase = Phase::Primed(next);
+                return false;
+            }
+            Phase::Primed(next) => {
+                if !new_frame {
+                    tx.wake_after(Duration::ZERO);
+                    s.phase = Phase::Primed(next);
                     return false;
                 }
                 *next
@@ -562,10 +598,12 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
             }
             Phase::IdleEnd => {
                 emit(json!({ "event": "idle_end" }));
-                Phase::Scroll(Box::new(ScrollRun::new(true)))
+                primed(Phase::ScrollBegin { lifecycle: true })
             }
+            Phase::ScrollBegin { lifecycle } => Phase::Scroll(Box::new(ScrollRun::new(lifecycle))),
             Phase::Scroll(mut run) => {
                 if !new_frame {
+                    tx.wake_after(Duration::ZERO);
                     s.phase = Phase::Scroll(run);
                     return false;
                 }
@@ -590,8 +628,15 @@ fn poll(s: &mut State, t: f64, tx: &mut Tx) -> bool {
                 wait(400.0, Phase::Done)
             }
             Phase::Done => finish(tx),
+            Phase::UpdateBegin => Phase::Update(Box::new(UpdateRun {
+                start_ns: 0,
+                prev_ns: 0,
+                updates: 0,
+                intervals_ms: Vec::with_capacity((cfg.update_s * 125.0) as usize),
+            })),
             Phase::Update(mut run) => {
                 if !new_frame {
+                    tx.wake_after(Duration::ZERO);
                     s.phase = Phase::Update(run);
                     return false;
                 }
@@ -833,7 +878,8 @@ fn main() {
         .window_options(WindowOptions::default().resizable(false))
         .chrome(Chrome { full_size_content: false, ..Chrome::DEFAULT })
         .color_scheme(ColorScheme::Light)
-        .on_frame_encoded(on_frame_encoded);
+        .on_frame_encoded(on_frame_encoded)
+        .on_frame_stage(on_frame_stage);
     if cfg.no_activate {
         app = app.open_inactive();
     }
