@@ -1,0 +1,37 @@
+[package]
+name = "bench-rune"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+cc = "1.2"
+
+[dependencies]
+# Rune is pre-release with no tags; pin a `dev` revision (never rewritten), as its README says.
+rune = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+serde_json = "1"
+
+# Cargo does not inherit a git dependency's [patch.crates-io], so Rune's README asks consumers to
+# copy every patch from Rune's root Cargo.toml at the same rev (crates/rune/README.md,
+# "Depending on Rune"). Keep this list in step with `git show <rev>:Cargo.toml`.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7" }
+
+# Rune's own benchmark profile, copied from its root Cargo.toml: "Same codegen as release, without
+# incremental, which can move frame timings." Rune's AGENTS.md: "Benchmarks use --profile perf".
+[profile.perf]
+inherits = "release"
+opt-level = 3
+codegen-units = 16
+lto = false
+debug = false
+incremental = false
