@@ -781,6 +781,9 @@ fn list() -> El {
                 )
                 // The rows never change, so layout reads the 100,000 keys only once.
                 .virtual_rows_version(0u8)
+                // `virtual_overscan` docs: smaller values suit long fixed-height tables; (0.5, 0.25)
+                // is the docs' own example (half a viewport mounted per side instead of two).
+                .virtual_overscan(0.5, 0.25)
                 .on_visible_rows(|_: &mut State, visible| {
                     VISIBLE.set((visible.start, visible.end));
                     false
