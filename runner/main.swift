@@ -930,6 +930,11 @@ private struct LifecycleSample: Codable {
     let memBaseline: MemorySnapshot?
     let memAfterScroll: MemorySnapshot?
     let memPostScroll: MemorySnapshot?
+    /// `rest` events (an app releasing its caches after resting, e.g. Rune's `App::on_rest`) the
+    /// app logged before each memory sample was taken; `nil` when the sample was not taken.
+    var restEventsBeforeBaseline: Int? = nil
+    var restEventsBeforeAfterScroll: Int? = nil
+    var restEventsBeforeCooldown: Int? = nil
     let windowServerBaselineRssBytes: UInt64?
     let windowServerDeltaAfterScrollRssBytes: Int64?
     let windowServerDeltaPostScrollRssBytes: Int64?
@@ -1519,6 +1524,14 @@ private func runLifecycleOnce(
     }
 
     var seenEvents = Set<String>()
+    var restsBeforeBaseline: Int? = nil
+    var restsBeforeAfterScroll: Int? = nil
+    var restsBeforeCooldown: Int? = nil
+    func restsLogged(_ lines: [[String: Any]], before ns: UInt64) -> Int {
+        lines.filter { ev in
+            (ev["event"] as? String) == "rest" && ((ev["ts_ns"] as? NSNumber)?.uint64Value ?? 0) < ns
+        }.count
+    }
     var memBaseline: MemorySnapshot? = nil
     var memAfterScroll: MemorySnapshot? = nil
     var memPostScroll: MemorySnapshot? = nil
@@ -1555,6 +1568,7 @@ private func runLifecycleOnce(
             seenEvents.insert(name)
             switch name {
             case "mem_baseline_ready":
+                restsBeforeBaseline = restsLogged(lines, before: monotonicNowNs())
                 let snap = sampleMemory(rootPid: pid, runFootprintCli: true)
                 memBaseline = snap
                 let allNow = snapshotAllProcesses()
@@ -1586,8 +1600,10 @@ private func runLifecycleOnce(
                 inScroll = false
                 scrollEndEvent = ev
                 if let occ = ev["occluded"] as? Bool, occ { appOccluded = true }
+                restsBeforeAfterScroll = restsLogged(lines, before: monotonicNowNs())
                 memAfterScroll = sampleMemory(rootPid: pid, runFootprintCli: false)
             case "mem_cooldown_ready":
+                restsBeforeCooldown = restsLogged(lines, before: monotonicNowNs())
                 memPostScroll = sampleMemory(rootPid: pid, runFootprintCli: false)
             case "done":
                 break
@@ -1666,6 +1682,9 @@ private func runLifecycleOnce(
         memBaseline: memBaseline,
         memAfterScroll: memAfterScroll,
         memPostScroll: memPostScroll,
+        restEventsBeforeBaseline: restsBeforeBaseline,
+        restEventsBeforeAfterScroll: restsBeforeAfterScroll,
+        restEventsBeforeCooldown: restsBeforeCooldown,
         windowServerBaselineRssBytes: wsBefore.rss,
         windowServerDeltaAfterScrollRssBytes: wsAfterDelta,
         windowServerDeltaPostScrollRssBytes: wsPostDelta,
