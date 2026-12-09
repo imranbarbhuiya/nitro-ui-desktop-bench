@@ -280,7 +280,8 @@ fn rows() -> &'static [BenchRow] {
 // talk to it through these.
 thread_local! {
     static REPORTER: OnceCell<Reporter> = const { OnceCell::new() };
-    /// `start..end` of the rows `virtual_rows` reports visible in the viewport.
+    /// `start..end` of the rows `on_visible_rows` reports: the range the scroll offset puts in the
+    /// viewport (not the rows actually mounted), used only for `first_frame.visible_rows`.
     static VISIBLE: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
     /// Armed by `poll` with a state change (and at launch): the next `Drawn` frame sets `DRAWN`.
     static AWAIT_DRAWN: Cell<bool> = const { Cell::new(true) };
@@ -358,9 +359,6 @@ struct ScrollRun {
     frames: u64,
     final_offset: f64,
     intervals_ms: Vec<f64>,
-    blank_row_frames: u64,
-    total_blank_slots: u64,
-    prev_expected: Option<(usize, usize)>,
 }
 
 impl ScrollRun {
@@ -382,35 +380,16 @@ impl ScrollRun {
             frames: 0,
             final_offset: 0.0,
             intervals_ms: Vec::with_capacity((cfg.scroll_s * 125.0) as usize),
-            blank_row_frames: 0,
-            total_blank_slots: 0,
-            prev_expected: None,
         }
     }
 
-    /// One display frame: account for the previous frame's rows, then move the list. Returns the
-    /// payload once the run is over.
+    /// One display frame: move the list. Returns the payload once the run is over.
+    ///
+    /// Blank rows are not counted: Rune's public API reports the range the scroll offset puts in
+    /// the viewport (`on_visible_rows`), not the rows actually mounted, and the per-key lookups
+    /// that could tell (`Runtime::presented`) scan the whole tree each frame.
     fn frame(&mut self, now: u64, tx: &mut Tx) -> Option<Value> {
         let cfg = config();
-        if let Some((exp_start, exp_end)) = self.prev_expected {
-            let (ren_start, ren_end) = VISIBLE.get();
-            let mut blanks = 0u64;
-            if ren_end <= ren_start {
-                blanks = (exp_end.saturating_sub(exp_start) + 1) as u64;
-            } else {
-                if ren_start > exp_start {
-                    blanks += (ren_start - exp_start) as u64;
-                }
-                if ren_end <= exp_end {
-                    blanks += (exp_end + 1 - ren_end) as u64;
-                }
-            }
-            if blanks > 0 {
-                self.blank_row_frames += 1;
-                self.total_blank_slots += blanks;
-            }
-        }
-
         if self.start_ns == 0 {
             self.start_ns = now;
         } else {
@@ -423,12 +402,6 @@ impl ScrollRun {
         let offset = (elapsed_s * cfg.scroll_speed).min(self.target_distance);
         self.final_offset = offset;
         tx.scroll_to_instant_f64(LIST_KEY, 0.0, offset);
-
-        let viewport_h = f64::from(WINDOW_HEIGHT - HEADER_HEIGHT);
-        let row_h = f64::from(ROW_HEIGHT);
-        let exp_start = (offset / row_h).floor() as usize;
-        let exp_end = (((offset + viewport_h - 1.0) / row_h).floor() as usize).min(ROW_COUNT - 1);
-        self.prev_expected = Some((exp_start, exp_end));
 
         busy_wait_ms(cfg.burn_ms);
 
@@ -443,9 +416,9 @@ impl ScrollRun {
             "frames": self.frames,
             "final_offset": self.final_offset,
             "target_distance": self.target_distance,
-            "blank_rows_supported": true,
-            "blank_row_frames": self.blank_row_frames,
-            "total_blank_slots": self.total_blank_slots,
+            "blank_rows_supported": false,
+            "blank_row_frames": 0,
+            "total_blank_slots": 0,
             "duration_ms": duration_ms,
             "occluded": occluded(),
         }));
@@ -458,9 +431,9 @@ impl ScrollRun {
             "final_offset": self.final_offset,
             "target_distance": self.target_distance,
             "duration_ms": duration_ms,
-            "blank_rows_supported": true,
-            "blank_row_frames": self.blank_row_frames,
-            "total_blank_slots": self.total_blank_slots,
+            "blank_rows_supported": false,
+            "blank_row_frames": 0,
+            "total_blank_slots": 0,
         }))
     }
 }
