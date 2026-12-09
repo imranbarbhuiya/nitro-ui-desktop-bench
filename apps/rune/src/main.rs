@@ -489,6 +489,13 @@ fn init() -> State {
     }
 }
 
+/// Rune releases spare layouts, images and GPU targets once a window has drawn nothing for 10 s
+/// (`App::on_rest`). Memory samples taken around then can land on either side, so log it.
+fn on_rest(_: &mut State, _: &mut Tx) -> bool {
+    emit(json!({ "event": "rest" }));
+    false
+}
+
 fn first_frame(ts: u64) -> Phase {
     let cfg = config();
     unsafe {
@@ -879,7 +886,8 @@ fn main() {
         .chrome(Chrome { full_size_content: false, ..Chrome::DEFAULT })
         .color_scheme(ColorScheme::Light)
         .on_frame_encoded(on_frame_encoded)
-        .on_frame_stage(on_frame_stage);
+        .on_frame_stage(on_frame_stage)
+        .on_rest(on_rest);
     if cfg.no_activate {
         app = app.open_inactive();
     }
