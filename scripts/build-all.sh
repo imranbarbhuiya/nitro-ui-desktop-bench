@@ -17,6 +17,9 @@ if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/tauri"; fi
 "$ROOT/apps/gpui/build.sh"
 if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/gpui"; fi
 
+"$ROOT/apps/rune/build.sh"
+if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/rune"; fi
+
 "$ROOT/apps/electrobun/build.sh"
 if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/apps/electrobun/build" "$ROOT/apps/electrobun/artifacts"; fi
 

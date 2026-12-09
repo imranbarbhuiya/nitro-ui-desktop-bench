@@ -41,7 +41,7 @@ runs the benchmark, prints a summary table to stdout, and writes:
 Options:
   --only <apps>             Comma-separated app IDs to build and run.
                             Valid IDs: appkit, swiftui, swiftui-list, swiftui-lazyvstack,
-                            nitro-ui, electron, tauri, gpui, electrobun
+                            nitro-ui, electron, tauri, gpui, rune, electrobun
                             ('swiftui' runs both swiftui-list and swiftui-lazyvstack)
   --quick                   Run the short ~2-minute smoke profile instead of the full run
   --skip-build              Skip building apps and run existing build/apps/*.app bundles
@@ -60,7 +60,7 @@ Options:
   --verify                  Exit non-zero if any app fails launch, row-0 render, or any metric
   --ci                      CI VM preset (--quick --allow-occluded
                             --relax-preflight --verify, adds CI VM warning banner, and probes
-                            whether GPUI/Metal can open a window on the virtualized GPU)
+                            whether GPUI and Rune (Metal) can open a window on the virtualized GPU)
   --check-only              Check prerequisites and print machine info, then exit
   --no-chart                Skip SVG/PNG chart generation
   -h, --help                Show this help text
@@ -140,7 +140,7 @@ while [ $# -gt 0 ]; do
 done
 
 # Resolve selected apps (preserving canonical order, expanding 'swiftui' -> both variants)
-ALL_RUN_IDS=(appkit swiftui-list swiftui-lazyvstack nitro-ui electron tauri gpui electrobun)
+ALL_RUN_IDS=(appkit swiftui-list swiftui-lazyvstack nitro-ui electron tauri gpui rune electrobun)
 RUN_IDS=()
 
 if [ -z "$ONLY_RAW" ]; then
@@ -153,10 +153,10 @@ else
     case "$tok" in
       swiftui)
         RUN_IDS+=(swiftui-list swiftui-lazyvstack) ;;
-      appkit|swiftui-list|swiftui-lazyvstack|nitro-ui|electron|tauri|gpui|electrobun)
+      appkit|swiftui-list|swiftui-lazyvstack|nitro-ui|electron|tauri|gpui|rune|electrobun)
         RUN_IDS+=("$tok") ;;
       *)
-        echo "ERROR: Unknown app ID '$tok'. Valid IDs: appkit, swiftui, swiftui-list, swiftui-lazyvstack, nitro-ui, electron, tauri, gpui, electrobun" >&2
+        echo "ERROR: Unknown app ID '$tok'. Valid IDs: appkit, swiftui, swiftui-list, swiftui-lazyvstack, nitro-ui, electron, tauri, gpui, rune, electrobun" >&2
         exit 2 ;;
     esac
   done
@@ -190,7 +190,7 @@ if has_id swiftui-list || has_id swiftui-lazyvstack; then need_swiftui=1; fi
 need_web=0
 if has_id electron || has_id tauri || has_id electrobun; then need_web=1; fi
 need_rust=0
-if has_id tauri || has_id gpui; then need_rust=1; fi
+if has_id tauri || has_id gpui || has_id rune; then need_rust=1; fi
 need_bun=0
 if [ "$need_web" -eq 1 ] || has_id nitro-ui; then need_bun=1; fi
 need_node=0
@@ -201,6 +201,8 @@ need_gpui=0
 if has_id gpui; then need_gpui=1; fi
 need_electrobun=0
 if has_id electrobun; then need_electrobun=1; fi
+need_rune=0
+if has_id rune; then need_rune=1; fi
 
 # --- Machine info & prerequisite check ---
 
@@ -303,9 +305,16 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   if [ "$need_rust" -eq 1 ]; then
     if command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
       echo "  Rust    : $(rustc --version | sed 's/^rustc //')"
+      if [ "$need_rune" -eq 1 ]; then
+        # Rune's rust-toolchain.toml pins Rust 1.99.1 at the pinned revision.
+        RUSTC_MINOR="$(rustc --version | awk '{split($2,v,"."); print (v[1] > 1) ? 999 : v[2] + 0}')"
+        if [ "$RUSTC_MINOR" -lt 99 ]; then
+          MISSING+=("Rust 1.99+ for rune (Rune pins 1.99.1; detected: $(rustc --version)). Run: rustup update stable")
+        fi
+      fi
     else
       echo "  Rust    : missing"
-      MISSING+=("Rust (rustc + cargo) for tauri/gpui: https://rustup.rs  (curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh)")
+      MISSING+=("Rust (rustc + cargo) for tauri/gpui/rune: https://rustup.rs  (curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh)")
     fi
   fi
 
@@ -366,6 +375,7 @@ else
   has_id electron && check_bundle electron BenchElectron.app BenchElectron
   has_id tauri && check_bundle tauri BenchTauri.app BenchTauri
   has_id gpui && check_bundle gpui BenchGPUI.app BenchGPUI
+  has_id rune && check_bundle rune BenchRune.app BenchRune
   has_id electrobun && check_bundle electrobun BenchElectrobun.app launcher
 fi
 
@@ -440,6 +450,12 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/gpui"; fi
   fi
 
+  if has_id rune; then
+    echo "  -> rune"
+    "$ROOT/apps/rune/build.sh"
+    if [ "$PRUNE" = "1" ]; then rm -rf "$ROOT/target/rune"; fi
+  fi
+
   if has_id electrobun; then
     echo "  -> electrobun"
     ELECTROBUN_AUTO_INSTALL_HUTCH="$AUTO_INSTALL_HUTCH" "$ROOT/apps/electrobun/build.sh"
@@ -453,41 +469,49 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   fi
 fi
 
-# --- CI probe for GPUI/Metal rendering support ---
+# --- CI probe for Metal rendering support (GPUI and Rune draw with Metal) ---
 
 UNSUPPORTED_ARGS=()
-if [ "$CI_MODE" -eq 1 ] && has_id gpui && [ -x "$ROOT/build/apps/BenchGPUI.app/Contents/MacOS/BenchGPUI" ]; then
+probe_metal_app() {
+  local id="$1" label="$2" exe="$3"
+  if [ "$CI_MODE" -ne 1 ] || ! has_id "$id" || [ ! -x "$exe" ]; then
+    return 0
+  fi
   echo ""
-  echo "==> Probing GPUI Metal window creation in CI VM..."
-  PROBE_EV="$(mktemp /tmp/gpui-probe.XXXXXX.jsonl)"
-  PROBE_ERR="$(mktemp /tmp/gpui-probe.XXXXXX.err)"
-  rm -f "$PROBE_EV"
-  BENCH_MODE=startup BENCH_NO_ACTIVATE=1 BENCH_HOLD_MS=100 BENCH_EVENTS_FILE="$PROBE_EV" \
-    "$ROOT/build/apps/BenchGPUI.app/Contents/MacOS/BenchGPUI" >/dev/null 2>"$PROBE_ERR" &
-  PROBE_PID=$!
-  PROBE_OK=0
+  echo "==> Probing ${label} Metal window creation in CI VM..."
+  local probe_ev probe_err probe_pid probe_ok=0
+  probe_ev="$(mktemp /tmp/${id}-probe.XXXXXX.jsonl)"
+  probe_err="$(mktemp /tmp/${id}-probe.XXXXXX.err)"
+  rm -f "$probe_ev"
+  BENCH_MODE=startup BENCH_NO_ACTIVATE=1 BENCH_HOLD_MS=100 BENCH_EVENTS_FILE="$probe_ev" \
+    "$exe" >/dev/null 2>"$probe_err" &
+  probe_pid=$!
   for _ in $(seq 1 80); do
-    if grep -q '"first_frame"' "$PROBE_EV" 2>/dev/null; then
-      PROBE_OK=1
+    if grep -q '"first_frame"' "$probe_ev" 2>/dev/null; then
+      probe_ok=1
       break
     fi
-    if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+    if ! kill -0 "$probe_pid" 2>/dev/null; then
       break
     fi
     sleep 0.25
   done
-  kill "$PROBE_PID" 2>/dev/null || true
-  wait "$PROBE_PID" 2>/dev/null || true
-  if [ "$PROBE_OK" -eq 0 ]; then
-    ERR_HINT="$(tr '\n' ' ' < "$PROBE_ERR" | cut -c1-140)"
-    echo "  ! GPUI could not render a Metal frame in this CI VM; marking as unsupported."
-    [ -n "$ERR_HINT" ] && echo "    stderr: $ERR_HINT"
-    UNSUPPORTED_ARGS+=(--mark-unsupported "gpui:Metal window/shader initialization unsupported in CI VM")
+  kill "$probe_pid" 2>/dev/null || true
+  wait "$probe_pid" 2>/dev/null || true
+  if [ "$probe_ok" -eq 0 ]; then
+    local err_hint
+    err_hint="$(tr '\n' ' ' < "$probe_err" | cut -c1-140)"
+    echo "  ! ${label} could not render a Metal frame in this CI VM; marking as unsupported."
+    [ -n "$err_hint" ] && echo "    stderr: $err_hint"
+    UNSUPPORTED_ARGS+=(--mark-unsupported "${id}:Metal window/shader initialization unsupported in CI VM")
   else
-    echo "  ✓ GPUI rendered first_frame in CI VM."
+    echo "  ✓ ${label} rendered first_frame in CI VM."
   fi
-  rm -f "$PROBE_EV" "$PROBE_ERR"
-fi
+  rm -f "$probe_ev" "$probe_err"
+}
+
+probe_metal_app gpui GPUI "$ROOT/build/apps/BenchGPUI.app/Contents/MacOS/BenchGPUI"
+probe_metal_app rune Rune "$ROOT/build/apps/BenchRune.app/Contents/MacOS/BenchRune"
 
 # --- Output directory: results/<YYYY-MM-DD>-<machine>/ ---
 

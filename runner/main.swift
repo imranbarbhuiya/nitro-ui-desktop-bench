@@ -705,6 +705,7 @@ private let kKnownApps: [AppSpec] = [
     AppSpec(id: "electron", bundleName: "BenchElectron.app", executableName: "BenchElectron", extraEnv: [:]),
     AppSpec(id: "tauri", bundleName: "BenchTauri.app", executableName: "BenchTauri", extraEnv: [:]),
     AppSpec(id: "gpui", bundleName: "BenchGPUI.app", executableName: "BenchGPUI", extraEnv: [:]),
+    AppSpec(id: "rune", bundleName: "BenchRune.app", executableName: "BenchRune", extraEnv: [:]),
     AppSpec(id: "electrobun", bundleName: "BenchElectrobun.app", executableName: "launcher", extraEnv: [:]),
 ]
 

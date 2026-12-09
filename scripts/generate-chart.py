@@ -30,6 +30,7 @@ FRIENDLY_NAMES = {
     "electron": "Electron",
     "tauri": "Tauri 2",
     "gpui": "GPUI",
+    "rune": "Rune",
     "electrobun": "Electrobun",
 }
 
