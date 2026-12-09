@@ -24,12 +24,12 @@
       "note": "Lazy scrollable stack container reported alongside List (SWIFTUI_IMPL=lazyvstack)"
     },
     "nitro-ui": {
-      "nitro-ui-macos": "0.0.2",
-      "nitro-ui-desktop": "0.0.2",
-      "nitro-ui-core": "0.3.0",
-      "nitro-ui-renderer": "0.3.0",
-      "nitro-ui-cli": "0.3.0",
-      "nitro-hermes": "0.3.0",
+      "nitro-ui-macos": "0.0.6",
+      "nitro-ui-desktop": "0.0.6",
+      "nitro-ui-core": "0.4.0",
+      "nitro-ui-renderer": "0.4.0",
+      "nitro-ui-cli": "0.4.0",
+      "nitro-hermes": "0.4.0",
       "react": "19.3.0"
     },
     "electron": {
