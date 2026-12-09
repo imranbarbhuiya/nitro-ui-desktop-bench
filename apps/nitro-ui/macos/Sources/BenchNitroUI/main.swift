@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import NitroUIApp
-import NitroUIRenderer
+@_spi(Testing) import NitroUIRenderer
 import QuartzCore
 
 @inline(__always)
