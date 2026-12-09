@@ -28,10 +28,11 @@ capture nitro-ui BenchNitroUI.app
 capture electron BenchElectron.app
 capture tauri BenchTauri.app
 capture gpui BenchGPUI.app
+capture rune BenchRune.app
 capture electrobun BenchElectrobun.app launcher
 
 TILES=()
-for pair in "AppKit=appkit" "SwiftUI=swiftui" "NitroUI=nitro-ui" "Electron=electron" "Tauri 2=tauri" "GPUI=gpui" "Electrobun=electrobun"; do
+for pair in "AppKit=appkit" "SwiftUI=swiftui" "NitroUI=nitro-ui" "Electron=electron" "Tauri 2=tauri" "GPUI=gpui" "Rune=rune" "Electrobun=electrobun"; do
   label="${pair%%=*}"
   id="${pair#*=}"
   if [ -f "$OUT_DIR/$id.png" ]; then
