@@ -12,7 +12,7 @@ Every decision cites its official documentation URL, and every deviation or unav
 
 ## Shared Workload Parity
 
-All seven apps (eight reported entries, because SwiftUI reports both `List` and `LazyVStack`) implement the exact contract in [`spec/SPEC.md`](SPEC.md):
+All eight apps (nine reported entries, because SwiftUI reports both `List` and `LazyVStack`) implement the exact contract in [`spec/SPEC.md`](SPEC.md):
 
 - **Window**: `1100 × 700` pt content size, non-resizable, forced light appearance (`NSRequiresAquaSystemAppearance = true`, `NSAppearance.Name.aqua`, CSS `color-scheme: light`).
 - **Header (`56` pt)**: `#F4F5F7` fill, `1` pt `#E2E5EA` bottom border, `100,000 Rows` bold `16` pt title, regular `12` pt framework badge, right-aligned `13` pt semibold `Counter: <n>`, and `104 × 30` pt `Mount 2,000` / `Unmount 2,000` button.
@@ -24,11 +24,11 @@ All seven apps (eight reported entries, because SwiftUI reports both `List` and 
 
 ### Unavoidable Cross-Framework Differences
 
-- **WebKit 60 Hz `requestAnimationFrame` cap**: On 120 Hz ProMotion displays, macOS `WKWebView` caps `requestAnimationFrame` at 60 Hz (`~16.67 ms`) by default, while AppKit, SwiftUI, NitroUI, Electron (Chromium), and GPUI run at 120 Hz (`~8.33 ms`). We keep `WKWebView`'s shipped default, display effective FPS beside scroll CPU, annotate `* 60 Hz` on WebKit bars, and normalize Metric F as **CPU per 1,000 counter updates**.
+- **WebKit 60 Hz `requestAnimationFrame` cap**: On 120 Hz ProMotion displays, macOS `WKWebView` caps `requestAnimationFrame` at 60 Hz (`~16.67 ms`) by default, while AppKit, SwiftUI, NitroUI, Electron (Chromium), GPUI, and Rune run at 120 Hz (`~8.33 ms`). We keep `WKWebView`'s shipped default, display effective FPS beside scroll CPU, annotate `* 60 Hz` on WebKit bars, and normalize Metric F as **CPU per 1,000 counter updates**.
 - **WebKit `performance.now()` clamping**: `WKWebView` quantizes `performance.now()` to `1.0 ms` granularity, hiding sub-millisecond frame jitter in `tauri` and `electrobun`. Independent sub-millisecond compositor hitch measurement is available via `--with-xctrace` (`Animation Hitches`).
-- **Tabular numerals (`tabular-nums`)**: Supported and enabled in AppKit (`monospacedDigitSystemFont`), SwiftUI (`.monospacedDigit()`), and Web (`font-variant-numeric: tabular-nums`). NitroUI `0.3.0` `Text` and GPUI `0.2.2` `div()` do not expose a tabular-numeral prop on the standard system font API, so `Counter: <n>` and `HH:MM` use default proportional digits there.
+- **Tabular numerals (`tabular-nums`)**: Supported and enabled in AppKit (`monospacedDigitSystemFont`), SwiftUI (`.monospacedDigit()`), Web (`font-variant-numeric: tabular-nums`), and Rune (`TextStyle::features = "'tnum' 1"`). NitroUI `0.3.0` `Text` and GPUI `0.2.2` `div()` do not expose a tabular-numeral prop on the standard system font API, so `Counter: <n>` and `HH:MM` use default proportional digits there.
 - **Web `first_frame` IPC hop**: Sandboxed Electron, Tauri, and Electrobun renderers cannot call `clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)` directly; the host process stamps `ts_ns` upon receiving the renderer's `first_frame` message (`< 0.2 ms` IPC in Electron/Tauri; loopback HTTP in Electrobun). Raw timestamps are reported without subtracting estimated RTT.
-- **App icon assets**: Electron (`266 KB` default `electron.icns`) and NitroUI (`406 KB` default `AppIcon.icns`) include their default `.icns` files from their packaging toolchains; `appkit`, `swiftui`, `tauri`, and `gpui` do not include an icon asset in `Contents/Resources/` (noted below under Tauri).
+- **App icon assets**: Electron (`266 KB` default `electron.icns`) and NitroUI (`406 KB` default `AppIcon.icns`) include their default `.icns` files from their packaging toolchains; `appkit`, `swiftui`, `tauri`, `gpui`, and `rune` do not include an icon asset in `Contents/Resources/` (noted below under Tauri).
 - **Responsible PID process attribution**: The runner spawns every app with `responsibility_spawnattrs_setdisclaim(&attr, 1)` and sums memory and CPU transitively across all owned processes (`responsibility_get_pid_responsible_for_pid` and `pbi_ppid`), capturing Chromium helpers, Bun child processes, and `launchd`-parented `com.apple.WebKit.*` XPC services, cross-checked against `/usr/bin/footprint`. On macOS 27, every disclaimed app also gets a uniform `~2.0 MB` `SetStoreUpdateService` XPC helper, recorded transparently in every process snapshot.
 - **Warm start vs cold start**: True cold start requires `sudo purge` to flush the unified buffer cache, which we do not run. All startup timings are **warm starts** executed in rotated app order with run 0 dropped.
 - **Input latency**: Intentionally omitted because true glass-to-photon latency requires external hardware or privileged host event injection.
@@ -242,3 +242,41 @@ All seven apps (eight reported entries, because SwiftUI reports both `List` and 
 - The test harness bridge uses a local `Bun.serve` loopback HTTP server (`127.0.0.1:0`) injected via `preload`. It is **never** called during idle, scroll frames, or counter-update frames — only at discrete phase boundaries (`first_frame`, `scroll_start`, `scroll_end`, `update_start`, `update_end`, `mount_done`, `done`). The `bun` host process still uses some CPU while idle and scrolling with no harness traffic; that is Electrobun's own runtime loop.
 - `apps/electrobun/build.sh` uses an existing `hutch` binary, or with `--auto-install-hutch` installs Hutch 0.31.0 into repo-local `build/hutch-home` (`--hutch-home <dir> --no-modify-path`), so `~/.zshrc` is never edited.
 - `WKWebView` 60 Hz `rAF` cap and 1 ms `performance.now()` quantization apply identically to `tauri`.
+
+---
+
+## 8. Rune (`rune`)
+
+**Sources inspected** (all at the pinned revision `29f50f3`):
+- Rune README, "Depending on Rune" (git pin + copied `[patch.crates-io]`): <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/crates/rune/README.md#depending-on-rune>
+- Rune README, "Large lists and caching" (`El::virtual_rows`): <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/crates/rune/README.md#L118-L120>
+- `El::virtual_rows`, `El::virtual_rows_version`, `El::on_visible_rows` docs: <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/crates/rune/src/el/virtual_rows.rs#L49-L113>
+- Rune README, "Launching fast" (`rune::prewarm_gpu`, precompiled `.metallib` shaders, zero work at rest): <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/crates/rune/README.md#launching-fast>
+- Rune root `Cargo.toml`, `[profile.perf]` ("Benchmarks and perf numbers"): <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/Cargo.toml#L336-L344>
+- Rune `AGENTS.md` ("Benchmarks use `--profile perf`"): <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/AGENTS.md#L32>
+- `scripts/check_rune_pins.py`: <https://github.com/anomalyco/rune/blob/29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7/scripts/check_rune_pins.py>
+- Repository: <https://github.com/anomalyco/rune>
+
+**What the docs recommend**:
+- **(a) Large lists**: `El::virtual_rows(count, estimated_row_height, key, build)` on a `.growth(GrowthSpec)` column inside a `.scroll(..)` viewport. Layout calls `build` only for the mounted window (the viewport plus overscan), and scroll-only remounts skip `view`. `virtual_rows_version` lets a list of tens of thousands of rows skip re-reading every key on each commit, and "a `memo` inside `build` keeps its subtree while the row stays built". `rune::memo` shares unchanged subtrees across commits.
+- **(b) Release builds**: Rune is pre-release with no tags: pin a `dev` revision (never rewritten) and copy every `[patch.crates-io]` entry from Rune's root `Cargo.toml` at the same revision into the app's workspace root. Rune's `--release` profile is incremental "for looking at an app"; benchmarks use `--profile perf` (opt-level 3, `codegen-units = 16`, no LTO, no debug info, no incremental), and Rune's own bench scripts refuse other builds.
+- **(c) Performance**: call `rune::prewarm_gpu()` first in `main` on macOS; Rune ships precompiled Metal shaders for its native Metal backend (default `metal-backend` feature); `poll` should return `true` only when visible state changed, so a resting window does no work.
+
+**What we do (`apps/rune/Cargo.toml`, `apps/rune/src/main.rs`, `apps/rune/build.sh`)**:
+- Depends on `rune` by git at `dev` revision `29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7` with default features, and copies Rune's nine `[patch.crates-io]` entries (`winit`, `sctk-adwaita`, `parley_engine`, `wgpu-hal`, `naga`, `accesskit_windows`, `accesskit_macos`, `accesskit_atspi_common`, `accesskit_unix`) at the same revision. Rune's `check_rune_pins.py` reports the pins agree, and the build prints no `Patch ... was not used` warning. `Cargo.lock` is committed and the build uses `--locked`.
+- `col().key("list").scroll(ScrollSpec::default())` holding `col().growth(GrowthSpec::default()).virtual_rows(100_000, 64.0, ..)` with `virtual_rows_version(0)` (the rows never change), each row wrapped in `memo`, and the list subtree wrapped in `memo` so counter ticks do not rebuild it. Rows are pre-generated in a `static` before `App::run`.
+- Copies Rune's `[profile.perf]` into `apps/rune/Cargo.toml` verbatim and builds with `cargo build --profile perf --locked -j 4`, then `strip -x` and ad-hoc `codesign`, like `apps/gpui/build.sh`.
+- Calls `rune::prewarm_gpu()` first in `main`.
+- Scroll, counter updates and mount toggles run in `AppSpec::poll` at the start of each frame, asking for the next display frame with `Tx::wake_after(Duration::ZERO)`. Scroll uses `Tx::scroll_to_instant_f64` on the list viewport (`offset = min(elapsed * speed, target)`); the blank-row check reads the range `on_visible_rows` reports. Phase timers use `Tx::wake_after(duration)`, so idle phases draw nothing.
+- Text uses the macOS system UI font through the `"System Font"` family name (Rune otherwise uses its bundled Inter), with `'tnum' 1` on `Counter: <n>` and `HH:MM`.
+- Standard titled window (`Chrome { full_size_content: false, .. }`; Rune's default draws content under a transparent titlebar), non-resizable, `ColorScheme::Light` plus `NSRequiresAquaSystemAppearance`.
+
+**Deviations & notes**:
+- **Presented frame**: SPEC.md uses the start of the first display frame after the frame that drew the change (`App::on_frame_encoded` with `FrameOutcome::Drawn`), matching GPUI's "two `on_next_frame` callbacks" and AppKit's "transaction completion + next display-link tick". Rune also reports real on-glass times (`App::on_frame_presented`, `MTLDrawable` presented handler); on this M3 those land about 20 ms (2–3 refreshes) after submission, so using them would add display-pipeline latency that no other app's definition includes.
+- **Screenshots** use the same in-process `CAMetalLayer.nextDrawable` capture as `apps/gpui` (`apps/rune/src/macos_helper.m`), installed only in `BENCH_MODE=screenshot`. Rune's own capture sinks (`App::frame_sink`, `--snap`) serve headless runs only, not a live window.
+- **Fetching**: `build.sh` sets `CARGO_NET_GIT_FETCH_WITH_CLI=true` so Cargo fetches Rune with the git CLI, which honours a global `url.<x>.insteadOf` rewrite; Rune's README suggests `git-fetch-with-cli` for mirrors and restricted hosts.
+- **Toolchain**: Rune pins Rust 1.99.1 in its own `rust-toolchain.toml`, which does not apply to a dependent crate; the app builds with the host toolchain (`./bench` requires Rust 1.99+ for `rune`).
+- **Bundle size** includes Rune's default features (accessibility, audio decoding, hunspell, SVG, bundled Inter); nothing is stripped beyond `strip -x`.
+- Rune is pre-release; results are for the pinned revision only.
+- On CI VMs, `./bench --ci` probes Rune's Metal window the same way it probes GPUI and marks it unsupported if no frame renders.
+- No `AppIcon.icns` is bundled.

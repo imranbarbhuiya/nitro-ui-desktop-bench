@@ -1,6 +1,6 @@
 # macOS Desktop Framework Benchmark
 
-A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing seven desktop UI frameworks (eight reported entries, because SwiftUI is reported with **both** `List` and `LazyVStack`) rendering the exact same **100,000-row virtualized list** and **2,000-row non-virtualized mount/unmount overlay**, built in Release mode and measured by a single external Swift runner (`runner/main.swift`).
+A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing eight desktop UI frameworks (nine reported entries, because SwiftUI is reported with **both** `List` and `LazyVStack`) rendering the exact same **100,000-row virtualized list** and **2,000-row non-virtualized mount/unmount overlay**, built in Release mode and measured by a single external Swift runner (`runner/main.swift`).
 
 > **Disclosure**: the maintainer of this benchmark also maintains `nitro-ui-macos` and `nitro-ui-desktop`, the NitroUI packages for macOS. To keep the comparison fair and checkable:
 > - Every framework follows its own official documentation for large lists, release builds and performance ([`spec/FAIRNESS.md`](spec/FAIRNESS.md)).
@@ -25,9 +25,9 @@ Numbers depend on the machine. Run `./bench` to measure on yours.
 
 ## Visual Parity
 
-All seven apps render the same `1100 × 700` pt light-mode window (`2200 × 1400` px @ 2× Retina) driven by an identical 32-bit seeded row generator ([`spec/SPEC.md`](spec/SPEC.md), reference script [`spec/golden.py`](spec/golden.py)). Row 0 is `Elena Meyer — Event Loop #0` / `Tagged build in #desktop · rev 1` / `23:41` in every app. Screenshots are captured in-process without Screen Recording permission:
+All eight apps render the same `1100 × 700` pt light-mode window (`2200 × 1400` px @ 2× Retina) driven by an identical 32-bit seeded row generator ([`spec/SPEC.md`](spec/SPEC.md), reference script [`spec/golden.py`](spec/golden.py)). Row 0 is `Elena Meyer — Event Loop #0` / `Tagged build in #desktop · rev 1` / `23:41` in every app. Screenshots are captured in-process without Screen Recording permission:
 
-![Side-by-side comparison of all seven frameworks](screenshots/comparison.png)
+![Side-by-side comparison of all eight frameworks](screenshots/comparison.png)
 
 Individual captures:
 [appkit](screenshots/appkit.png) ·
@@ -36,6 +36,7 @@ Individual captures:
 [electron](screenshots/electron.png) ·
 [tauri](screenshots/tauri.png) ·
 [gpui](screenshots/gpui.png) ·
+[rune](screenshots/rune.png) ·
 [electrobun](screenshots/electrobun.png)
 
 ---
@@ -67,6 +68,7 @@ Exact pinned versions live in [`spec/versions.json`](spec/versions.json) and eac
 | `electron` | Electron (Chromium) | `electron@45.6.1`, `@electron/packager@20.3.1` | Shared Vite `8.4.1` + `@tanstack/react-virtual@3.14.32` | Packaged `.app`, `--asar`, sandbox/contextIsolation on, DevTools disabled |
 | `tauri` | Tauri 2 (`WKWebView`) | `tauri@2.13.0`, `wry@0.58.2` | Same `apps/web/dist` bundle | Tauri-documented release profile (`opt-level = "s"`, `lto = true`, `strip = true`) |
 | `gpui` | GPUI (Metal) | `gpui@0.2.2` | `uniform_list` | `cargo build --release` with **precompiled Metal shaders** (default) |
+| `rune` | Rune (Metal) | git `dev` `29f50f3` (pre-release) | `El::virtual_rows` | `cargo build --profile perf` (Rune's benchmark profile), native Metal backend |
 | `electrobun` | Electrobun (`WKWebView` + Bun) | `electrobun@2.0.8`, Hutch `0.31.0` | Same `apps/web/dist` bundle | `hutch electrobun build --env=stable`, unpacked from zstd self-extractor |
 
 Read the complete per-framework documentation audit, cited official URLs, and deviations in **[`spec/FAIRNESS.md`](spec/FAIRNESS.md)**.
@@ -82,7 +84,7 @@ Read the complete per-framework documentation audit, cited official URLs, and de
   ```bash
   xcodebuild -downloadComponent MetalToolchain
   ```
-- **Rust** (`rustc` + `cargo`, for `tauri` and `gpui`), **Bun** (for `apps/web` and `nitro-ui`), **Node.js + npm** (for `electron`), and **Hutch** (for `electrobun`, or pass `--auto-install-hutch` to install it inside repo-local `build/hutch-home` without editing `~/.zshrc`).
+- **Rust** (`rustc` + `cargo`, for `tauri`, `gpui` and `rune`; Rust 1.99+ for `rune`), **Bun** (for `apps/web` and `nitro-ui`), **Node.js + npm** (for `electron`), and **Hutch** (for `electrobun`, or pass `--auto-install-hutch` to install it inside repo-local `build/hutch-home` without editing `~/.zshrc`).
 - **≥ 15 GB free disk space** (pass `--prune` to remove Swift/Cargo/Hutch build intermediates right after each app builds).
 - **AC power** and an idle, unlocked Mac for comparable full runs.
 
@@ -180,7 +182,7 @@ python3 scripts/generate-chart.py results/<YYYY-MM-DD>-<machine>
 
 ## Known Limitations
 
-- **CI VMs are not hardware benchmarks.** GitHub-hosted standard macOS arm64 runners are shared VMs (`~3 vCPU / 7 GB RAM`, paravirtualized display/GPU, no ProMotion, no Metal Performance Shaders). `.github/workflows/bench.yml` exists strictly to verify that apps build, launch, render row 0, and finish `--quick` tests; every CI output and chart is labeled **"CI VM — not comparable to real hardware"**. Because virtualized macOS runners may fail headless Metal pipeline initialization (`MTLCompilerService`), CI probes GPUI first and marks it unsupported if it cannot open a Metal window rather than blocking checks for the other apps.
+- **CI VMs are not hardware benchmarks.** GitHub-hosted standard macOS arm64 runners are shared VMs (`~3 vCPU / 7 GB RAM`, paravirtualized display/GPU, no ProMotion, no Metal Performance Shaders). `.github/workflows/bench.yml` exists strictly to verify that apps build, launch, render row 0, and finish `--quick` tests; every CI output and chart is labeled **"CI VM — not comparable to real hardware"**. Because virtualized macOS runners may fail headless Metal pipeline initialization (`MTLCompilerService`), CI probes GPUI and Rune first and marks each unsupported if it cannot open a Metal window rather than blocking checks for the other apps.
 - **`WKWebView` 60 Hz `rAF` cap & 1 ms timer clamping.** On 120 Hz ProMotion displays, system `WKWebView` (Tauri and Electrobun) caps `requestAnimationFrame` at 60 Hz (`~16.67 ms`) by default and quantizes `performance.now()` to `1.0 ms`. Raw scroll CPU covers the same scroll distance in half as many frames, while frame intervals appear artificially rounded; both effective FPS and `*60Hz` markers are shown alongside CPU, and Metric F is normalized per 1,000 updates.
 - **Electrobun self-extracting stub.** `electrobun build --env=stable` ships a compressed Zstandard (`zstd`) self-extractor `.app` stub (`~32.3 MB`) that unpacks itself in-place on first launch into the full `.app` (`~92.0 MB`, including the bundled `bun` runtime). We unpack during `build.sh` and report the installed `.app` size while noting the pre-extraction stub size explicitly.
 - **Warm start, not cold start.** True cold start requires `sudo purge` to evict the OS unified buffer cache; we stay unprivileged and measure rotated warm starts with run 0 dropped.
@@ -221,6 +223,7 @@ apps/
   electron/           Packaged Electron 45 app (asar, sandbox, DevTools disabled)
   tauri/              Tauri 2.13 app embedding apps/web/dist
   gpui/               GPUI 0.2.2 Metal app (uniform_list, default precompiled shaders)
+  rune/               Rune (git dev 29f50f3) Metal app (virtual_rows, perf profile)
   electrobun/         Electrobun 2.0.8 app embedding apps/web/dist (native WKWebView)
 runner/               External Swift benchmark runner
 scripts/              build-all.sh, run-smoke.sh, run-full.sh, capture-screenshots.sh, generate-chart.py, svg-to-png.swift

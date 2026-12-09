@@ -129,3 +129,4 @@ All timestamps `ts_ns` are nanoseconds from `clock_gettime_nsec_np(CLOCK_MONOTON
 - **AppKit / SwiftUI / NitroUI**: inside `CATransaction.setCompletionBlock` flush + next display-link tick (`CADisplayLink` via `view.displayLink(target:selector:)`).
 - **Electron / Tauri (Web)**: double `requestAnimationFrame` (`requestAnimationFrame(() => requestAnimationFrame(done))`).
 - **GPUI**: two consecutive `window.on_next_frame` callbacks following the state update (`cx.notify()`).
+- **Rune**: the start of the first frame (`AppSpec::poll`, paced by the display link) after `App::on_frame_encoded` reports the frame that drew the state update as `FrameOutcome::Drawn` (encoded, submitted and presented).

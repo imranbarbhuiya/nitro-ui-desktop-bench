@@ -55,6 +55,13 @@
       "optional_fallback": "runtime-shaders (opt-in via GPUI_ALLOW_RUNTIME_SHADERS=1; labeled [runtime_shaders] in output)",
       "release_profile": "opt-level=3, lto=thin, codegen-units=1, strip=true"
     },
+    "rune": {
+      "rune": "git dev 29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7 (committed 2026-12-09 UTC; pre-release, no tags)",
+      "source": "https://github.com/anomalyco/rune",
+      "default_features": "on (metal-backend native Metal renderer, precompiled .metallib shaders)",
+      "patch_crates_io": "winit, sctk-adwaita, parley_engine, wgpu-hal, naga, accesskit_windows, accesskit_macos, accesskit_atspi_common, accesskit_unix at the same rev",
+      "build_profile": "Rune's perf profile (inherits release; opt-level=3, codegen-units=16, lto=false, debug=false, incremental=false), strip -x"
+    },
     "electrobun": {
       "electrobun": "2.0.8",
       "hutch": "0.31.0",
