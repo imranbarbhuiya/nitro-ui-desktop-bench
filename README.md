@@ -13,11 +13,11 @@ A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing
 
 ## Latest Results
 
-![Benchmark chart: 14-inch M3 MacBook Pro, nitro-ui-macos 0.0.3](docs/results/2026-12-05-m3/chart.png)
+![Benchmark chart: 14-inch M3 MacBook Pro, nitro-ui-macos 0.0.4](docs/results/2026-12-09-m3/chart.png)
 
-- **Last updated**: 2026-12-05 15:44 UTC, full profile, benchmark commit `3fd1f43`.
-- **Ran on**: 14-inch MacBook Pro (`Mac15,3`), Apple M3 (8 cores), 24 GB RAM, macOS 27.2.1 (`26B131`), built-in 120 Hz display, AC power, Xcode 27.2. Preflight: thermal state nominal, screen unlocked, 1-minute load 3.92.
-- **Details**: [summary tables](docs/results/2026-12-05-m3/summary.md), [machine and toolchain metadata](docs/results/2026-12-05-m3/meta.json), [raw samples](docs/results/2026-12-05-m3/raw).
+- **Last updated**: 2026-12-09 05:14 UTC, full profile, benchmark commit `e1b6098`.
+- **Ran on**: 14-inch MacBook Pro (`Mac15,3`), Apple M3 (8 cores), 24 GB RAM, macOS 27.2.1 (`26B131`), built-in 120 Hz display, AC power, Xcode 27.2. Preflight: thermal state nominal, screen unlocked, 1-minute load 3.37.
+- **Details**: [summary tables](docs/results/2026-12-09-m3/summary.md), [machine and toolchain metadata](docs/results/2026-12-09-m3/meta.json), [raw samples](docs/results/2026-12-09-m3/raw). The previous run, with nitro-ui-macos 0.0.3, is in [`docs/results/2026-12-05-m3`](docs/results/2026-12-05-m3/summary.md).
 
 Numbers depend on the machine. Run `./bench` to measure on yours.
 
@@ -44,13 +44,13 @@ Individual captures:
 
 From the latest results above (8 entries, lower is better):
 
-1. **Warm start: 410 ms, 6th.** AppKit starts in 246 ms, SwiftUI `LazyVStack` in 259 ms and GPUI in 265 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (490 ms) and Electrobun (553 ms).
-2. **App size: 16.2 MB, 6th.** AppKit is 176 KB, SwiftUI 212 KB, Tauri 3.2 MB and GPUI 4.0 MB, because NitroUI bundles Hermes and the default `nitro-ui-macos create` dependencies. It is smaller than Electrobun (104 MB) and Electron (252 MB).
-3. **Memory: 111 MB, 5th.** AppKit uses 47 MB, SwiftUI `LazyVStack` 50 MB and GPUI 101 MB, for the Hermes runtime and the JS copy of the 100,000-row dataset. It stays flat while scrolling (112 MB peak), while the web shells grow to 238 to 499 MB.
-4. **Mounting 2,000 rows: 92 ms, 4th.** The web shells mount 2,000 DOM nodes in 21 to 41 ms. NitroUI ties GPUI (93 ms) and beats SwiftUI (225 ms) and AppKit (262 ms).
-5. **Update CPU: 1,223 ms per 1,000 counter updates, 2nd.** AppKit uses 1,113 ms.
+1. **Warm start: 415 ms, 6th.** SwiftUI `LazyVStack` starts in 249 ms, AppKit in 250 ms and GPUI in 262 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (478 ms) and Electrobun (544 ms).
+2. **App size: 16.3 MB, 6th.** AppKit is 176 KB, SwiftUI 212 KB, Tauri 3.2 MB and GPUI 4.0 MB, because NitroUI bundles Hermes and the default `nitro-ui-macos create` dependencies. It is smaller than Electrobun (92 MB) and Electron (252 MB).
+3. **Memory: 111 MB, 5th.** AppKit uses 47 MB, SwiftUI `LazyVStack` 49 MB and GPUI 103 MB, for the Hermes runtime and the JS copy of the 100,000-row dataset. It stays flat while scrolling (113 MB peak), while the web shells grow to 237 to 506 MB.
+4. **Mounting 2,000 rows: 97 ms, 5th.** The web shells mount 2,000 DOM nodes in 14 to 47 ms and GPUI in 85 ms. NitroUI beats SwiftUI (230 ms) and AppKit (272 ms).
+5. **`xctrace` hitch ratio: 23.3 ms/s, 8th.** Instruments' Animation Hitches pass counted 11 hitches while scrolling, against 12 for AppKit (12.5 ms/s) and 0 to 5 for GPUI and the web shells. The runner's own frame timing for NitroUI stays at a p99 of 8.38 ms.
 
-NitroUI has the lowest scroll CPU (2,216 ms, next is SwiftUI `LazyVStack` at 2,448 ms), the second-lowest idle CPU (15.3 ms, after AppKit's 13.5 ms), and holds 120 Hz while scrolling (p99 frame interval 8.38 ms).
+NitroUI has the lowest scroll CPU (1,114 ms, next is GPUI at 2,101 ms), the lowest update CPU (614 ms per 1,000 counter updates, next is AppKit at 710 ms), the second-lowest idle CPU (6.5 ms, after SwiftUI `LazyVStack`'s 5.9 ms), and holds 120 Hz while scrolling (p99 frame interval 8.38 ms).
 
 ---
 

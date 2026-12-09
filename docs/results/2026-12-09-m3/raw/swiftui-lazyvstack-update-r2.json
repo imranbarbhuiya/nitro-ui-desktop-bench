@@ -1,0 +1,21 @@
+{
+  "aborted" : false,
+  "app" : "swiftui-lazyvstack",
+  "cpuMs" : 626.221834,
+  "cpuMsPer1000Updates" : 1040.2356046511627,
+  "durationMs" : 5008.405083,
+  "frameStats" : {
+    "count" : 601,
+    "effectiveFps" : 120.1979452587342,
+    "maxMs" : 8.423541,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.333333,
+    "p95Ms" : 8.357291,
+    "p99Ms" : 8.38925,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "round" : 2,
+  "updates" : 602
+}

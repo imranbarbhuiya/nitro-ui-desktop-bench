@@ -1,0 +1,18 @@
+{
+  "app" : "electron",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 1,
+  "hitchTimeRatioMsPerS" : 2.49893794608052,
+  "hitches" : [
+    {
+      "durationMs" : 24.999875,
+      "process" : "BenchElectron (57453)",
+      "startMs" : 970.219541
+    }
+  ],
+  "maxHitchMs" : 24.999875,
+  "round" : 1,
+  "scrollDurationS" : 10.004199999928474,
+  "totalHitchDurationMs" : 24.999875
+}

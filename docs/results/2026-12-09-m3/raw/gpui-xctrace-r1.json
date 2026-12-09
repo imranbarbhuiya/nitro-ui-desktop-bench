@@ -1,0 +1,18 @@
+{
+  "app" : "gpui",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 1,
+  "hitchTimeRatioMsPerS" : 8.329649114411321,
+  "hitches" : [
+    {
+      "durationMs" : 83.332916,
+      "process" : "BenchGPUI (58353)",
+      "startMs" : 961.131916
+    }
+  ],
+  "maxHitchMs" : 83.332916,
+  "round" : 1,
+  "scrollDurationS" : 10.004372916,
+  "totalHitchDurationMs" : 83.332916
+}

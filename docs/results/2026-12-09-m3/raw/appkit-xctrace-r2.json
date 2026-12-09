@@ -1,0 +1,33 @@
+{
+  "app" : "appkit",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 4,
+  "hitchTimeRatioMsPerS" : 12.489280327360882,
+  "hitches" : [
+    {
+      "durationMs" : 99.9995,
+      "process" : "BenchAppKit (62545)",
+      "startMs" : 777.176291
+    },
+    {
+      "durationMs" : 8.333208,
+      "process" : "BenchAppKit (62545)",
+      "startMs" : 885.509083
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchAppKit (62545)",
+      "startMs" : 5885.4665
+    },
+    {
+      "durationMs" : 8.333291,
+      "process" : "BenchAppKit (62545)",
+      "startMs" : 10885.424291
+    }
+  ],
+  "maxHitchMs" : 99.9995,
+  "round" : 2,
+  "scrollDurationS" : 10.008526250000001,
+  "totalHitchDurationMs" : 124.99929
+}

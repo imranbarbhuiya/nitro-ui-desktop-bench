@@ -1,0 +1,11 @@
+{
+  "aborted" : false,
+  "app" : "tauri",
+  "cgWindowMs" : 258.156625,
+  "droppedWarmup" : false,
+  "firstFrameMs" : 452.105708,
+  "row0Title" : "Elena Meyer — Event Loop #0",
+  "rowCount" : 100000,
+  "runIndex" : 3,
+  "visibleRows" : 16
+}

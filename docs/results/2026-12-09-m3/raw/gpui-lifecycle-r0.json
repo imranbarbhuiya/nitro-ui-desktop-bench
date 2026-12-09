@@ -1,0 +1,168 @@
+{
+  "aborted" : false,
+  "app" : "gpui",
+  "appReportedOccluded" : false,
+  "burnMs" : 0,
+  "displaySlept" : false,
+  "idleCpuMs" : 279.312291,
+  "idleDurationS" : 30,
+  "maxOcclusionFraction" : 0,
+  "memAfterScroll" : {
+    "processCount" : 3,
+    "processes" : [
+      {
+        "name" : "BenchGPUI",
+        "physFootprintBytes" : 150012960,
+        "pid" : 55215,
+        "ppid" : 45008,
+        "responsiblePid" : 55215,
+        "rssBytes" : 123486208,
+        "systemTimeNs" : 570398958,
+        "userTimeNs" : 2688212458
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2130280,
+        "pid" : 55219,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 9617408,
+        "systemTimeNs" : 5780625,
+        "userTimeNs" : 23538041
+      },
+      {
+        "name" : "com.apple.SafariPlatformSupport",
+        "physFootprintBytes" : 12059104,
+        "pid" : 55244,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 32161792,
+        "systemTimeNs" : 42142416,
+        "userTimeNs" : 125892333
+      }
+    ],
+    "totalPhysFootprintBytes" : 164202344,
+    "totalRssBytes" : 165265408,
+    "tsNs" : 639740738459041,
+    "windowServerRssBytes" : 158367744
+  },
+  "memBaseline" : {
+    "footprintToolTotalBytes" : 108036096,
+    "processCount" : 3,
+    "processes" : [
+      {
+        "name" : "BenchGPUI",
+        "physFootprintBytes" : 93520928,
+        "pid" : 55215,
+        "ppid" : 45008,
+        "responsiblePid" : 55215,
+        "rssBytes" : 121978880,
+        "systemTimeNs" : 112761250,
+        "userTimeNs" : 264734958
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2130280,
+        "pid" : 55219,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 9617408,
+        "systemTimeNs" : 5780625,
+        "userTimeNs" : 23538041
+      },
+      {
+        "name" : "com.apple.SafariPlatformSupport",
+        "physFootprintBytes" : 12141024,
+        "pid" : 55244,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 32243712,
+        "systemTimeNs" : 41896541,
+        "userTimeNs" : 125521583
+      }
+    ],
+    "totalPhysFootprintBytes" : 107792232,
+    "totalRssBytes" : 163840000,
+    "tsNs" : 639698893039750,
+    "windowServerRssBytes" : 158433280
+  },
+  "memPostScroll" : {
+    "processCount" : 3,
+    "processes" : [
+      {
+        "name" : "BenchGPUI",
+        "physFootprintBytes" : 94094368,
+        "pid" : 55215,
+        "ppid" : 45008,
+        "responsiblePid" : 55215,
+        "rssBytes" : 123355136,
+        "systemTimeNs" : 604727000,
+        "userTimeNs" : 2749960791
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2130280,
+        "pid" : 55219,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 9617408,
+        "systemTimeNs" : 5780625,
+        "userTimeNs" : 23538041
+      },
+      {
+        "name" : "com.apple.SafariPlatformSupport",
+        "physFootprintBytes" : 12059104,
+        "pid" : 55244,
+        "ppid" : 1,
+        "responsiblePid" : 55215,
+        "rssBytes" : 32161792,
+        "systemTimeNs" : 42272458,
+        "userTimeNs" : 126147750
+      }
+    ],
+    "totalPhysFootprintBytes" : 108283752,
+    "totalRssBytes" : 165134336,
+    "tsNs" : 639751231136750,
+    "windowServerRssBytes" : 157532160
+  },
+  "newExternalHelperPidsAtBaseline" : [
+    {
+      "name" : "com.apple.SafariPlatformSupport",
+      "pid" : 55244,
+      "ppid" : 1,
+      "responsiblePid" : 55215
+    },
+    {
+      "name" : "SetStoreUpdateService",
+      "pid" : 55219,
+      "ppid" : 1,
+      "responsiblePid" : 55215
+    }
+  ],
+  "round" : 0,
+  "scrollBlankRowFrames" : 0,
+  "scrollBlankRowsSupported" : true,
+  "scrollCpuMs" : 2596.07925,
+  "scrollDurationMs" : 10006.01325,
+  "scrollFinalOffset" : 40000,
+  "scrollFrameStats" : {
+    "count" : 1201,
+    "effectiveFps" : 120.12776417220914,
+    "maxMs" : 10.3775,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.333291,
+    "p95Ms" : 9.439042,
+    "p99Ms" : 10.062917,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "scrollTargetDistance" : 40000,
+  "scrollTotalBlankSlots" : 0,
+  "unattributedNewWebKitOrHelperPids" : [
+
+  ],
+  "windowServerBaselineRssBytes" : 158072832,
+  "windowServerDeltaAfterScrollRssBytes" : 294912,
+  "windowServerDeltaPostScrollRssBytes" : -540672
+}
