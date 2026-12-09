@@ -13,14 +13,14 @@
     "macos:package": "nitro-ui-macos package"
   },
   "dependencies": {
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
-    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.4.0",
+    "nitro-ui-renderer": "0.4.0",
+    "nitro-ui-navigation": "0.4.0",
+    "nitro-ui-glass": "0.4.0",
+    "nitro-ui-cli": "0.4.0",
     "react": "19.3.0",
-    "nitro-ui-desktop": "0.0.4",
-    "nitro-ui-macos": "0.0.4"
+    "nitro-ui-desktop": "0.0.6",
+    "nitro-ui-macos": "0.0.6"
   },
   "private": true,
   "type": "module",
