@@ -1,0 +1,52 @@
+{
+  "aborted" : false,
+  "app" : "electrobun",
+  "mountAllMs" : [
+    40,
+    48,
+    49,
+    47,
+    49,
+    39,
+    48,
+    24,
+    31,
+    31
+  ],
+  "mountDroppedFirstMs" : [
+    48,
+    49,
+    47,
+    49,
+    39,
+    48,
+    24,
+    31,
+    31
+  ],
+  "reps" : 10,
+  "round" : 1,
+  "unmountAllMs" : [
+    16,
+    15,
+    16,
+    16,
+    15,
+    15,
+    13,
+    14,
+    16,
+    14
+  ],
+  "unmountDroppedFirstMs" : [
+    15,
+    16,
+    16,
+    15,
+    15,
+    13,
+    14,
+    16,
+    14
+  ]
+}

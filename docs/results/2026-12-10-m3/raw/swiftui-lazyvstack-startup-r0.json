@@ -1,0 +1,11 @@
+{
+  "aborted" : false,
+  "app" : "swiftui-lazyvstack",
+  "cgWindowMs" : 239.446292,
+  "droppedWarmup" : true,
+  "firstFrameMs" : 252.883417,
+  "row0Title" : "Elena Meyer — Event Loop #0",
+  "rowCount" : 100000,
+  "runIndex" : 0,
+  "visibleRows" : 11
+}

@@ -1,0 +1,23 @@
+{
+  "app" : "appkit",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 2,
+  "hitchTimeRatioMsPerS" : 9.991507888658512,
+  "hitches" : [
+    {
+      "durationMs" : 91.666208,
+      "process" : "BenchAppKit (66814)",
+      "startMs" : 1420.300625
+    },
+    {
+      "durationMs" : 8.33325,
+      "process" : "BenchAppKit (66814)",
+      "startMs" : 1511.966833
+    }
+  ],
+  "maxHitchMs" : 91.666208,
+  "round" : 1,
+  "scrollDurationS" : 10.008445083,
+  "totalHitchDurationMs" : 99.999458
+}

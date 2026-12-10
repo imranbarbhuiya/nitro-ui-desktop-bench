@@ -1,0 +1,23 @@
+{
+  "app" : "rune",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 2,
+  "hitchTimeRatioMsPerS" : 11.661483375190905,
+  "hitches" : [
+    {
+      "durationMs" : 108.332791,
+      "process" : "BenchRune (66255)",
+      "startMs" : 1434.31275
+    },
+    {
+      "durationMs" : 8.333208,
+      "process" : "BenchRune (66255)",
+      "startMs" : 1550.978875
+    }
+  ],
+  "maxHitchMs" : 108.332791,
+  "round" : 1,
+  "scrollDurationS" : 10.004387542,
+  "totalHitchDurationMs" : 116.665999
+}

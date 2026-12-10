@@ -1,0 +1,21 @@
+{
+  "aborted" : false,
+  "app" : "electron",
+  "cpuMs" : 1473.056708,
+  "cpuMsPer1000Updates" : 2451.0094975041598,
+  "durationMs" : 5003.100000023842,
+  "frameStats" : {
+    "count" : 600,
+    "effectiveFps" : 120.12552217567827,
+    "maxMs" : 11.899999976158142,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.300000071525574,
+    "p95Ms" : 9.700000047683716,
+    "p99Ms" : 10.200999928712845,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "round" : 0,
+  "updates" : 601
+}

@@ -1,0 +1,18 @@
+{
+  "app" : "tauri",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 1,
+  "hitchTimeRatioMsPerS" : 2.4979891087130297,
+  "hitches" : [
+    {
+      "durationMs" : 24.999875,
+      "process" : "BenchTauri (63194)",
+      "startMs" : 1414.614666
+    }
+  ],
+  "maxHitchMs" : 24.999875,
+  "round" : 0,
+  "scrollDurationS" : 10.008,
+  "totalHitchDurationMs" : 24.999875
+}

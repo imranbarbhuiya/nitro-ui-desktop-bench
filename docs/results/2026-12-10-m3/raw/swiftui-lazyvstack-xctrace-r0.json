@@ -1,0 +1,23 @@
+{
+  "app" : "swiftui-lazyvstack",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 2,
+  "hitchTimeRatioMsPerS" : 13.322103259314938,
+  "hitches" : [
+    {
+      "durationMs" : 124.999375,
+      "process" : "BenchSwiftUI (61907)",
+      "startMs" : 1180.221458
+    },
+    {
+      "durationMs" : 8.333208,
+      "process" : "BenchSwiftUI (61907)",
+      "startMs" : 1305.220833
+    }
+  ],
+  "maxHitchMs" : 124.999375,
+  "round" : 0,
+  "scrollDurationS" : 10.008373333,
+  "totalHitchDurationMs" : 133.332583
+}

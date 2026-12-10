@@ -1,0 +1,21 @@
+{
+  "aborted" : false,
+  "app" : "appkit",
+  "cpuMs" : 488.068957,
+  "cpuMsPer1000Updates" : 810.7457757475083,
+  "durationMs" : 5008.2595,
+  "frameStats" : {
+    "count" : 601,
+    "effectiveFps" : 120.20143924251528,
+    "maxMs" : 8.401375,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.332708,
+    "p95Ms" : 8.356542,
+    "p99Ms" : 8.383167,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "round" : 1,
+  "updates" : 602
+}

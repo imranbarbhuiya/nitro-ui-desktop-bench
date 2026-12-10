@@ -1,0 +1,135 @@
+{
+  "aborted" : false,
+  "app" : "swiftui-list",
+  "appReportedOccluded" : false,
+  "burnMs" : 0,
+  "displaySlept" : false,
+  "idleCpuMs" : 5.276625,
+  "idleDurationS" : 30,
+  "maxOcclusionFraction" : 0,
+  "memAfterScroll" : {
+    "processCount" : 2,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 159663184,
+        "pid" : 64364,
+        "ppid" : 58581,
+        "responsiblePid" : 64364,
+        "rssBytes" : 147456000,
+        "systemTimeNs" : 813856708,
+        "userTimeNs" : 3165583250
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2064744,
+        "pid" : 64381,
+        "ppid" : 1,
+        "responsiblePid" : 64364,
+        "rssBytes" : 9568256,
+        "systemTimeNs" : 4313791,
+        "userTimeNs" : 19783875
+      }
+    ],
+    "totalPhysFootprintBytes" : 161727928,
+    "totalRssBytes" : 157024256,
+    "tsNs" : 705084570544333,
+    "windowServerRssBytes" : 98648064
+  },
+  "memBaseline" : {
+    "footprintToolTotalBytes" : 74416128,
+    "processCount" : 2,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 72614944,
+        "pid" : 64364,
+        "ppid" : 58581,
+        "responsiblePid" : 64364,
+        "rssBytes" : 145522688,
+        "systemTimeNs" : 51409458,
+        "userTimeNs" : 206446416
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2064744,
+        "pid" : 64381,
+        "ppid" : 1,
+        "responsiblePid" : 64364,
+        "rssBytes" : 9568256,
+        "systemTimeNs" : 4313791,
+        "userTimeNs" : 19783875
+      }
+    ],
+    "totalPhysFootprintBytes" : 74679688,
+    "totalRssBytes" : 155090944,
+    "tsNs" : 705042733128250,
+    "windowServerRssBytes" : 98091008
+  },
+  "memPostScroll" : {
+    "processCount" : 2,
+    "processes" : [
+      {
+        "name" : "BenchSwiftUI",
+        "physFootprintBytes" : 74073168,
+        "pid" : 64364,
+        "ppid" : 58581,
+        "responsiblePid" : 64364,
+        "rssBytes" : 147079168,
+        "systemTimeNs" : 817445583,
+        "userTimeNs" : 3174329083
+      },
+      {
+        "name" : "SetStoreUpdateService",
+        "physFootprintBytes" : 2064744,
+        "pid" : 64381,
+        "ppid" : 1,
+        "responsiblePid" : 64364,
+        "rssBytes" : 9568256,
+        "systemTimeNs" : 4313791,
+        "userTimeNs" : 19783875
+      }
+    ],
+    "totalPhysFootprintBytes" : 76137912,
+    "totalRssBytes" : 156647424,
+    "tsNs" : 705095073825166,
+    "windowServerRssBytes" : 98828288
+  },
+  "newExternalHelperPidsAtBaseline" : [
+    {
+      "name" : "SetStoreUpdateService",
+      "pid" : 64381,
+      "ppid" : 1,
+      "responsiblePid" : 64364
+    }
+  ],
+  "restEventsBeforeAfterScroll" : 0,
+  "restEventsBeforeBaseline" : 0,
+  "restEventsBeforeCooldown" : 0,
+  "round" : 1,
+  "scrollBlankRowFrames" : 0,
+  "scrollBlankRowsSupported" : true,
+  "scrollCpuMs" : 3697.88025,
+  "scrollDurationMs" : 10008.669125,
+  "scrollFinalOffset" : 40000,
+  "scrollFrameStats" : {
+    "count" : 1201,
+    "effectiveFps" : 120.09588737403685,
+    "maxMs" : 8.393625,
+    "over15xCount" : 0,
+    "over15xPct" : 0,
+    "p50Ms" : 8.333125,
+    "p95Ms" : 8.353625,
+    "p99Ms" : 8.3605,
+    "refreshIntervalMs" : 8.333333333333334,
+    "threshold15xMs" : 12.5
+  },
+  "scrollTargetDistance" : 40000,
+  "scrollTotalBlankSlots" : 0,
+  "unattributedNewWebKitOrHelperPids" : [
+
+  ],
+  "windowServerBaselineRssBytes" : 95059968,
+  "windowServerDeltaAfterScrollRssBytes" : 3588096,
+  "windowServerDeltaPostScrollRssBytes" : 3768320
+}

@@ -1,0 +1,23 @@
+{
+  "app" : "swiftui-list",
+  "available" : true,
+  "burnMs" : 0,
+  "hitchCount" : 2,
+  "hitchTimeRatioMsPerS" : 17.48476167029517,
+  "hitches" : [
+    {
+      "durationMs" : 166.665833,
+      "process" : "BenchSwiftUI (69480)",
+      "startMs" : 1332.877916
+    },
+    {
+      "durationMs" : 8.333083,
+      "process" : "BenchSwiftUI (69480)",
+      "startMs" : 1507.877
+    }
+  ],
+  "maxHitchMs" : 166.665833,
+  "round" : 2,
+  "scrollDurationS" : 10.008653209,
+  "totalHitchDurationMs" : 174.99891599999998
+}
