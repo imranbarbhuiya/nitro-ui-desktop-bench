@@ -37,8 +37,9 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, ShowWindow, WindowFromPoint, GA_ROOT, GW_OWNER, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    EnumWindows, GetAncestor, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow, GetWindowRect,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, WindowFromPoint, GA_ROOT, GW_OWNER,
+    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
 };
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -404,8 +405,9 @@ pub fn main_window(pids: &[u32]) -> Option<(HWND, i32, i32)> {
     }
 }
 
-/// The share of the window's client area (sampled on a 24 x 16 grid) where another process's window is on top.
-pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
+/// The share of the window's client area (sampled on a 24 x 16 grid) where another process's window is on top, and,
+/// when there is one, a description of the window that covers the most grid points (class, title, process, rect).
+pub fn occlusion(hwnd: HWND, pids: &[u32]) -> (f64, Option<String>) {
     unsafe {
         let mut rect: RECT = zeroed();
         GetClientRect(hwnd, &mut rect);
@@ -413,9 +415,10 @@ pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
         ClientToScreen(hwnd, &mut origin);
         let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
         if w <= 0 || h <= 0 {
-            return 1.0;
+            return (1.0, None);
         }
         let (mut covered, mut total) = (0, 0);
+        let mut occluders: Vec<(HWND, u32, u32)> = Vec::new();
         for gy in 0..16 {
             for gx in 0..24 {
                 let point = POINT { x: origin.x + (w * (2 * gx + 1)) / 48, y: origin.y + (h * (2 * gy + 1)) / 32 };
@@ -427,11 +430,47 @@ pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
                 total += 1;
                 if !pids.contains(&pid) {
                     covered += 1;
+                    match occluders.iter_mut().find(|(window, _, _)| *window == top) {
+                        Some(entry) => entry.2 += 1,
+                        None => occluders.push((top, pid, 1)),
+                    }
                 }
             }
         }
-        covered as f64 / total as f64
+        let description = occluders
+            .iter()
+            .max_by_key(|(_, _, points)| *points)
+            .map(|&(window, pid, points)| describe_window(window, pid, points, total));
+        (covered as f64 / total as f64, description)
     }
+}
+
+unsafe fn describe_window(window: HWND, pid: u32, points: u32, total: u32) -> String {
+    let mut class = [0u16; 256];
+    let mut title = [0u16; 256];
+    let mut rect: RECT = zeroed();
+    if !window.is_null() {
+        GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+        GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
+        GetWindowRect(window, &mut rect);
+    }
+    let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    let image = if process.is_null() {
+        String::new()
+    } else {
+        let name = process_image_name(process);
+        CloseHandle(process);
+        name
+    };
+    format!(
+        "{points}/{total} points: class '{}', title '{}', pid {pid} ({image}), rect ({}, {}, {}, {})",
+        from_wide(&class),
+        from_wide(&title),
+        rect.left,
+        rect.top,
+        rect.right,
+        rect.bottom
+    )
 }
 
 /// The console window `minimize_console` minimized, kept until `restore_console` shows it again.

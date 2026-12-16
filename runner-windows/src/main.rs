@@ -360,6 +360,8 @@ struct LifecycleSample {
     aborted: bool,
     abort_reason: Option<String>,
     max_occlusion_fraction: f64,
+    /// The window that covered the most grid points at the poll with the highest occlusion, if any.
+    occluder: Option<String>,
     app_reported_occluded: bool,
     mem_baseline: Option<MemorySnapshot>,
     mem_after_scroll: Option<MemorySnapshot>,
@@ -398,6 +400,8 @@ struct UpdateSample {
     frame_stats: Option<FrameStats>,
     /// Share of the occlusion polls at which the foreground window belonged to the app (recorded, not gated).
     foreground_fraction: Option<f64>,
+    /// The window that covered the most grid points at the poll with the highest occlusion, if any.
+    occluder: Option<String>,
     discarded_for_input: usize,
 }
 
@@ -528,6 +532,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         aborted: true,
         abort_reason: None,
         max_occlusion_fraction: 0.0,
+        occluder: None,
         app_reported_occluded: false,
         mem_baseline: None,
         mem_after_scroll: None,
@@ -612,7 +617,11 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
             let pids = job.pids();
             foreground.poll(&pids);
             if let Some((hwnd, _, _)) = win::main_window(&pids) {
-                s.max_occlusion_fraction = s.max_occlusion_fraction.max(win::occlusion_fraction(hwnd, &pids));
+                let (fraction, occluder) = win::occlusion(hwnd, &pids);
+                if fraction > s.max_occlusion_fraction {
+                    s.max_occlusion_fraction = fraction;
+                    s.occluder = occluder;
+                }
             }
         }
         if job.exited() {
@@ -654,6 +663,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     } else if !seen.contains("scroll_end") {
         Some("incomplete_lifecycle".into())
     } else if !opts.allow_occluded && (s.app_reported_occluded || s.max_occlusion_fraction > 0.25) {
+        log(&format!("    occluded by {}", s.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", s.max_occlusion_fraction * 100.0))
     } else {
         None
@@ -701,6 +711,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         cpu_ms_per1000_updates: None,
         frame_stats: None,
         foreground_fraction: None,
+        occluder: None,
         discarded_for_input: 0,
     };
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
@@ -743,7 +754,11 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
             let pids = job.pids();
             foreground.poll(&pids);
             if let Some((hwnd, _, _)) = win::main_window(&pids) {
-                max_occ = max_occ.max(win::occlusion_fraction(hwnd, &pids));
+                let (fraction, occluder) = win::occlusion(hwnd, &pids);
+                if fraction > max_occ {
+                    max_occ = fraction;
+                    sample.occluder = occluder;
+                }
             }
         }
         if job.exited() {
@@ -776,6 +791,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     sample.abort_reason = if sample.updates.is_none() {
         Some("incomplete_update".into())
     } else if !opts.allow_occluded && (occluded || max_occ > 0.25) {
+        log(&format!("    occluded by {}", sample.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", max_occ * 100.0))
     } else {
         None
