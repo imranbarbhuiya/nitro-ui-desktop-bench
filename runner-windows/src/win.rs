@@ -1,0 +1,581 @@
+//! Windows helpers: the QueryPerformanceCounter clock, launching an app into a Job Object, process memory and CPU,
+//! windows of the job's processes, user input, and the machine facts meta.json records.
+#![allow(clippy::missing_safety_doc)]
+
+use std::ffi::c_void;
+use std::mem::{size_of, zeroed};
+use std::os::windows::ffi::OsStrExt;
+use std::path::Path;
+use std::ptr::{null, null_mut};
+
+use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows_sys::Win32::Graphics::Gdi::{
+    ClientToScreen, EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_PRIMARY_DEVICE,
+    ENUM_CURRENT_SETTINGS,
+};
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
+use windows_sys::Win32::Storage::FileSystem::{
+    CreateFileW, GetCompressedFileSizeW, GetDiskFreeSpaceW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, INVALID_FILE_SIZE, OPEN_EXISTING,
+};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows_sys::Win32::System::JobObjects::*;
+use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows_sys::Win32::System::Power::{
+    GetSystemPowerStatus, SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SYSTEM_POWER_STATUS,
+};
+use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
+use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP};
+use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetAncestor, GetClientRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WindowFromPoint, GA_ROOT,
+};
+
+pub fn wide(text: &str) -> Vec<u16> {
+    std::ffi::OsStr::new(text).encode_wide().chain(std::iter::once(0)).collect()
+}
+
+fn from_wide(buffer: &[u16]) -> String {
+    let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..end])
+}
+
+/// QueryPerformanceCounter in nanoseconds: the clock every Windows app stamps its events with (spec/WINDOWS.md).
+pub fn qpc_ns() -> u64 {
+    unsafe {
+        let (mut count, mut frequency) = (0i64, 0i64);
+        QueryPerformanceCounter(&mut count);
+        QueryPerformanceFrequency(&mut frequency);
+        ((count as u128) * 1_000_000_000 / (frequency as u128)) as u64
+    }
+}
+
+/// A launched app: its first process, in a Job Object that every process it starts joins (and that is killed with it).
+pub struct Job {
+    job: HANDLE,
+    process: HANDLE,
+}
+
+unsafe impl Send for Job {}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcMem {
+    pub pid: u32,
+    pub name: String,
+    /// Working set (resident pages, shared ones included).
+    pub working_set_bytes: u64,
+    /// Private working set: resident pages only this process uses (Task Manager's "Memory" column).
+    pub private_working_set_bytes: u64,
+    /// Private commit (Task Manager's "Commit size").
+    pub private_commit_bytes: u64,
+}
+
+/// PROCESS_MEMORY_COUNTERS_EX2 (Windows 10 1809 and later).
+#[repr(C)]
+#[derive(Default)]
+struct MemoryCountersEx2 {
+    cb: u32,
+    page_fault_count: u32,
+    peak_working_set_size: usize,
+    working_set_size: usize,
+    quota_peak_paged_pool_usage: usize,
+    quota_paged_pool_usage: usize,
+    quota_peak_non_paged_pool_usage: usize,
+    quota_non_paged_pool_usage: usize,
+    pagefile_usage: usize,
+    peak_pagefile_usage: usize,
+    private_usage: usize,
+    private_working_set_size: usize,
+    shared_commit_usage: u64,
+}
+
+pub fn process_image_name(process: HANDLE) -> String {
+    unsafe {
+        let mut buffer = [0u16; 1024];
+        let mut length = buffer.len() as u32;
+        if QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut length) == 0 {
+            return String::new();
+        }
+        let full = String::from_utf16_lossy(&buffer[..length as usize]);
+        full.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+    }
+}
+
+pub fn process_memory(pid: u32) -> Option<ProcMem> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut counters = MemoryCountersEx2 { cb: size_of::<MemoryCountersEx2>() as u32, ..Default::default() };
+        let ok = GetProcessMemoryInfo(process, &mut counters as *mut _ as *mut PROCESS_MEMORY_COUNTERS, counters.cb);
+        let name = process_image_name(process);
+        CloseHandle(process);
+        (ok != 0).then(|| ProcMem {
+            pid,
+            name,
+            working_set_bytes: counters.working_set_size as u64,
+            private_working_set_bytes: counters.private_working_set_size as u64,
+            private_commit_bytes: counters.private_usage as u64,
+        })
+    }
+}
+
+impl Job {
+    /// Starts `exe` suspended with `env` added to the runner's environment, puts it in a new Job Object, and resumes it.
+    /// Returns the job and the QPC time (ns) just before CreateProcessW. Its output goes to NUL.
+    pub fn spawn(exe: &Path, env: &[(String, String)]) -> Result<(Job, u64), String> {
+        unsafe {
+            let job = CreateJobObjectW(null(), null());
+            if job.is_null() {
+                return Err(format!("CreateJobObjectW failed: {}", GetLastError()));
+            }
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &limits as *const _ as *const c_void,
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+
+            let mut vars: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !env.iter().any(|(e, _)| e.eq_ignore_ascii_case(k))).collect();
+            vars.extend(env.iter().cloned());
+            vars.sort_by_key(|(k, _)| k.to_uppercase());
+            let mut block: Vec<u16> = Vec::new();
+            for (k, v) in &vars {
+                block.extend(std::ffi::OsStr::new(&format!("{k}={v}")).encode_wide());
+                block.push(0);
+            }
+            block.push(0);
+
+            let security = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: null_mut(), bInheritHandle: 1 };
+            let nul = CreateFileW(
+                wide("NUL").as_ptr(),
+                FILE_GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                &security,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                null_mut(),
+            );
+            let mut startup: STARTUPINFOW = zeroed();
+            startup.cb = size_of::<STARTUPINFOW>() as u32;
+            startup.dwFlags = STARTF_USESTDHANDLES;
+            startup.hStdInput = nul;
+            startup.hStdOutput = nul;
+            startup.hStdError = nul;
+            let mut info: PROCESS_INFORMATION = zeroed();
+            let exe_text = exe.to_string_lossy().to_string();
+            let mut command = wide(&format!("\"{exe_text}\""));
+            let dir = wide(&exe.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
+            let spawn_ns = qpc_ns();
+            let ok = CreateProcessW(
+                wide(&exe_text).as_ptr(),
+                command.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+                block.as_ptr() as *const c_void,
+                dir.as_ptr(),
+                &startup,
+                &mut info,
+            );
+            CloseHandle(nul);
+            if ok == 0 {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("CreateProcessW failed: {error}"));
+            }
+            AssignProcessToJobObject(job, info.hProcess);
+            ResumeThread(info.hThread);
+            CloseHandle(info.hThread);
+            Ok((Job { job, process: info.hProcess }, spawn_ns))
+        }
+    }
+
+    pub fn pids(&self) -> Vec<u32> {
+        unsafe {
+            let mut buffer = vec![0usize; 2 + 512];
+            let mut returned = 0u32;
+            if QueryInformationJobObject(
+                self.job,
+                JobObjectBasicProcessIdList,
+                buffer.as_mut_ptr() as *mut c_void,
+                (buffer.len() * size_of::<usize>()) as u32,
+                &mut returned,
+            ) == 0
+            {
+                return vec![];
+            }
+            let list = &*(buffer.as_ptr() as *const JOBOBJECT_BASIC_PROCESS_ID_LIST);
+            let count = list.NumberOfProcessIdsInList as usize;
+            let ids = std::slice::from_raw_parts(list.ProcessIdList.as_ptr(), count);
+            ids.iter().map(|&id| id as u32).collect()
+        }
+    }
+
+    /// User plus kernel CPU time of every process that ever ran in the job (exited ones included), in ms.
+    pub fn cpu_ms(&self) -> f64 {
+        unsafe {
+            let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = zeroed();
+            QueryInformationJobObject(
+                self.job,
+                JobObjectBasicAccountingInformation,
+                &mut info as *mut _ as *mut c_void,
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                null_mut(),
+            );
+            (info.TotalUserTime + info.TotalKernelTime) as f64 / 10_000.0
+        }
+    }
+
+    pub fn memory(&self) -> Vec<ProcMem> {
+        let mut list: Vec<ProcMem> = self.pids().into_iter().filter_map(process_memory).collect();
+        list.sort_by_key(|p| std::cmp::Reverse(p.private_working_set_bytes));
+        list
+    }
+
+    pub fn exited(&self) -> bool {
+        unsafe { WaitForSingleObject(self.process, 0) == WAIT_OBJECT_0 && self.pids().is_empty() }
+    }
+
+    /// Waits up to `timeout_ms` for every process of the job to exit.
+    pub fn wait_all_exited(&self, timeout_ms: u64) -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+        while std::time::Instant::now() < deadline {
+            if self.exited() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        self.exited()
+    }
+
+    /// Ends every process of the job (only processes this runner started are in it).
+    pub fn terminate(&self) {
+        unsafe {
+            TerminateJobObject(self.job, 1);
+        }
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            TerminateJobObject(self.job, 1);
+            CloseHandle(self.process);
+            CloseHandle(self.job);
+        }
+    }
+}
+
+/// Every process on the machine: (pid, parent pid, image name).
+pub fn all_processes() -> Vec<(u32, u32, String)> {
+    let mut out = Vec::new();
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return out;
+        }
+        let mut entry: PROCESSENTRY32W = zeroed();
+        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snapshot, &mut entry) != 0 {
+            loop {
+                out.push((entry.th32ProcessID, entry.th32ParentProcessID, from_wide(&entry.szExeFile)));
+                if Process32NextW(snapshot, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snapshot);
+    }
+    out
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtQuerySystemInformation(class: u32, info: *mut c_void, length: u32, return_length: *mut u32) -> i32;
+}
+
+/// The working set of dwm.exe (the compositor). A standard user cannot open dwm.exe, so this reads the
+/// system process list (SystemProcessInformation, the source Task Manager and tasklist use) instead.
+pub fn dwm_working_set() -> Option<u64> {
+    const SYSTEM_PROCESS_INFORMATION: u32 = 5;
+    // x64 SYSTEM_PROCESS_INFORMATION offsets.
+    const NAME_LENGTH: usize = 0x38;
+    const NAME_BUFFER: usize = 0x40;
+    const WORKING_SET: usize = 0x90;
+    let mut buffer: Vec<u64> = vec![0; 1 << 17];
+    unsafe {
+        loop {
+            let bytes = (buffer.len() * 8) as u32;
+            let mut needed = 0u32;
+            let status = NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, buffer.as_mut_ptr() as *mut c_void, bytes, &mut needed);
+            if status == 0 {
+                break;
+            }
+            // STATUS_INFO_LENGTH_MISMATCH: grow and retry.
+            if status as u32 != 0xC000_0004 || buffer.len() > (1 << 24) {
+                return None;
+            }
+            buffer = vec![0; (needed as usize / 8 + 4096).max(buffer.len() * 2)];
+        }
+        let base = buffer.as_ptr() as *const u8;
+        let mut offset = 0usize;
+        loop {
+            let entry = base.add(offset);
+            let name_len = (entry.add(NAME_LENGTH) as *const u16).read_unaligned() as usize / 2;
+            let name_ptr = (entry.add(NAME_BUFFER) as *const *const u16).read_unaligned();
+            if !name_ptr.is_null() && name_len > 0 {
+                let name = String::from_utf16_lossy(std::slice::from_raw_parts(name_ptr, name_len));
+                if name.eq_ignore_ascii_case("dwm.exe") {
+                    return Some((entry.add(WORKING_SET) as *const usize).read_unaligned() as u64);
+                }
+            }
+            let next = (entry as *const u32).read_unaligned() as usize;
+            if next == 0 {
+                return None;
+            }
+            offset += next;
+        }
+    }
+}
+
+struct WindowSearch<'a> {
+    pids: &'a [u32],
+    best: HWND,
+    best_area: i64,
+}
+
+unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let search = &mut *(lparam as *mut WindowSearch);
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, &mut pid);
+    if !search.pids.contains(&pid) || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+        return 1;
+    }
+    let mut cloaked = 0u32;
+    if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as *mut c_void, 4) == 0 && cloaked != 0 {
+        return 1;
+    }
+    let mut rect: RECT = zeroed();
+    GetClientRect(hwnd, &mut rect);
+    let area = (rect.right - rect.left) as i64 * (rect.bottom - rect.top) as i64;
+    if area > search.best_area {
+        search.best_area = area;
+        search.best = hwnd;
+    }
+    1
+}
+
+/// The largest visible, uncloaked, non-minimized top-level window of `pids`, with its client size in pixels.
+pub fn main_window(pids: &[u32]) -> Option<(HWND, i32, i32)> {
+    unsafe {
+        let mut search = WindowSearch { pids, best: null_mut(), best_area: 0 };
+        EnumWindows(Some(collect_window), &mut search as *mut _ as LPARAM);
+        if search.best.is_null() {
+            return None;
+        }
+        let mut rect: RECT = zeroed();
+        GetClientRect(search.best, &mut rect);
+        Some((search.best, rect.right - rect.left, rect.bottom - rect.top))
+    }
+}
+
+/// The share of the window's client area (sampled on a 24 x 16 grid) where another process's window is on top.
+pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
+    unsafe {
+        let mut rect: RECT = zeroed();
+        GetClientRect(hwnd, &mut rect);
+        let mut origin = POINT { x: 0, y: 0 };
+        ClientToScreen(hwnd, &mut origin);
+        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+        if w <= 0 || h <= 0 {
+            return 1.0;
+        }
+        let (mut covered, mut total) = (0, 0);
+        for gy in 0..16 {
+            for gx in 0..24 {
+                let point = POINT { x: origin.x + (w * (2 * gx + 1)) / 48, y: origin.y + (h * (2 * gy + 1)) / 32 };
+                let top = GetAncestor(WindowFromPoint(point), GA_ROOT);
+                let mut pid = 0u32;
+                if !top.is_null() {
+                    GetWindowThreadProcessId(top, &mut pid);
+                }
+                total += 1;
+                if !pids.contains(&pid) {
+                    covered += 1;
+                }
+            }
+        }
+        covered as f64 / total as f64
+    }
+}
+
+/// Milliseconds since the last keyboard or mouse input in this session.
+pub fn idle_ms() -> u64 {
+    unsafe {
+        let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        GetLastInputInfo(&mut info);
+        GetTickCount().wrapping_sub(info.dwTime) as u64
+    }
+}
+
+/// The tick of the last keyboard or mouse input; it changes when someone uses the PC.
+pub fn last_input_tick() -> u32 {
+    unsafe {
+        let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        GetLastInputInfo(&mut info);
+        info.dwTime
+    }
+}
+
+/// Keeps the display on and the PC awake while the runner runs (a per-thread request, like a video player's; it ends
+/// with the process and changes no setting).
+pub fn keep_display_awake() {
+    unsafe {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+    }
+}
+
+/// Whether the input desktop can be opened: false on the lock screen or a secure desktop (UAC prompt).
+pub fn input_desktop_available() -> bool {
+    unsafe {
+        let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
+        if desktop.is_null() {
+            return false;
+        }
+        CloseDesktop(desktop);
+        true
+    }
+}
+
+pub struct Display {
+    pub width: u32,
+    pub height: u32,
+    pub refresh_hz: u32,
+    pub scale: f64,
+    pub gpu: String,
+}
+
+pub fn display() -> Display {
+    unsafe {
+        let mut mode: DEVMODEW = zeroed();
+        mode.dmSize = size_of::<DEVMODEW>() as u16;
+        EnumDisplaySettingsW(null(), ENUM_CURRENT_SETTINGS, &mut mode);
+        let mut gpu = String::new();
+        let mut index = 0;
+        loop {
+            let mut device: DISPLAY_DEVICEW = zeroed();
+            device.cb = size_of::<DISPLAY_DEVICEW>() as u32;
+            if EnumDisplayDevicesW(null(), index, &mut device, 0) == 0 {
+                break;
+            }
+            if device.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE != 0 {
+                gpu = from_wide(&device.DeviceString);
+                break;
+            }
+            index += 1;
+        }
+        Display {
+            width: mode.dmPelsWidth,
+            height: mode.dmPelsHeight,
+            refresh_hz: mode.dmDisplayFrequency,
+            scale: GetDpiForSystem() as f64 / 96.0,
+            gpu,
+        }
+    }
+}
+
+pub fn registry_string(subkey: &str, value: &str) -> Option<String> {
+    unsafe {
+        let mut buffer = [0u16; 512];
+        let mut size = (buffer.len() * 2) as u32;
+        let status = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            wide(subkey).as_ptr(),
+            wide(value).as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            buffer.as_mut_ptr() as *mut c_void,
+            &mut size,
+        );
+        (status == 0).then(|| from_wide(&buffer).trim().to_string())
+    }
+}
+
+pub fn registry_dword(subkey: &str, value: &str) -> Option<u32> {
+    unsafe {
+        let mut data = 0u32;
+        let mut size = 4u32;
+        let status = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            wide(subkey).as_ptr(),
+            wide(value).as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            &mut data as *mut _ as *mut c_void,
+            &mut size,
+        );
+        (status == 0).then_some(data)
+    }
+}
+
+pub fn memory_gb() -> u64 {
+    unsafe {
+        let mut status: MEMORYSTATUSEX = zeroed();
+        status.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+        GlobalMemoryStatusEx(&mut status);
+        ((status.ullTotalPhys as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64
+    }
+}
+
+/// "ac", "battery" or "unknown", and the battery percentage when there is one.
+pub fn power_source() -> (String, Option<u8>) {
+    unsafe {
+        let mut status: SYSTEM_POWER_STATUS = zeroed();
+        GetSystemPowerStatus(&mut status);
+        let source = match status.ACLineStatus {
+            1 => "ac",
+            0 => "battery",
+            _ => "unknown",
+        };
+        (source.to_string(), (status.BatteryLifePercent != 255 && status.BatteryFlag & 128 == 0).then_some(status.BatteryLifePercent))
+    }
+}
+
+/// Bytes the file takes on disk: its allocated (compressed or sparse) size rounded up to the volume's cluster size.
+pub fn disk_bytes(path: &Path, cluster: u64) -> u64 {
+    unsafe {
+        let mut high = 0u32;
+        let low = GetCompressedFileSizeW(wide(&path.to_string_lossy()).as_ptr(), &mut high);
+        let size = if low == INVALID_FILE_SIZE && GetLastError() != 0 {
+            std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+        } else {
+            ((high as u64) << 32) | low as u64
+        };
+        size.div_ceil(cluster) * cluster
+    }
+}
+
+pub fn cluster_size(path: &Path) -> u64 {
+    unsafe {
+        let root: String = path.to_string_lossy().chars().take(3).collect();
+        let (mut sectors, mut bytes, mut free, mut total) = (0u32, 0u32, 0u32, 0u32);
+        if GetDiskFreeSpaceW(wide(&root).as_ptr(), &mut sectors, &mut bytes, &mut free, &mut total) == 0 {
+            return 4096;
+        }
+        sectors as u64 * bytes as u64
+    }
+}

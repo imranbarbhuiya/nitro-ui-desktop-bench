@@ -32,6 +32,8 @@ FRIENDLY_NAMES = {
     "gpui": "GPUI",
     "rune": "Rune",
     "electrobun": "Electrobun",
+    "winui": "WinUI 3",
+    "wpf": "WPF",
 }
 
 
@@ -112,6 +114,8 @@ def build_svg(
     machine = meta.get("machine", {})
     preflight = meta.get("preflight", {})
     git_info = meta.get("git", {})
+    windows = meta.get("platform") == "windows"
+    platform_name = "Windows" if windows else "macOS"
 
     display_fps = int(round(float(machine.get("display_max_fps", 60) or 60)))
     refresh_ms = float(machine.get("refresh_interval_ms", 1000.0 / max(1, display_fps)))
@@ -132,7 +136,11 @@ def build_svg(
     if not banner and profile != "full":
         banner = (
             f"QUICK / SMOKE RUN ({profile}) — short sample durations; "
-            "not final publication numbers. Run ./bench on an idle Mac for full medians."
+            + (
+                "not final publication numbers. Run scripts/windows/run.sh full on an idle PC for full medians."
+                if windows
+                else "not final publication numbers. Run ./bench on an idle Mac for full medians."
+            )
         )
 
     has_runtime_shaders = any(is_runtime_shaders(e, meta) for e in summaries)
@@ -192,7 +200,7 @@ def build_svg(
         {
             "key": "size",
             "title": "A. App Size (on disk)",
-            "subtitle": "Unpacked .app via du -sk · lower is better",
+            "subtitle": "Whole Release folder, on disk · lower is better" if windows else "Unpacked .app via du -sk · lower is better",
             "ext": size_ext,
             "fmt": lambda v, p, tag: f"{fmt_size_mb(v)}{tag}",
             "unit": "MB",
@@ -200,14 +208,14 @@ def build_svg(
         {
             "key": "warm_start",
             "title": "B. Warm Start (first frame)",
-            "subtitle": "posix_spawn → visible rows (run 0 dropped) · lower is better",
+            "subtitle": f"{'CreateProcess' if windows else 'posix_spawn'} → visible rows (run 0 dropped) · lower is better",
             "ext": start_ext,
             "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}",
             "unit": "ms",
         },
         {
             "key": "memory",
-            "title": "C. Memory (physical footprint)",
+            "title": "C. Memory (private working set)" if windows else "C. Memory (physical footprint)",
             "subtitle": "All owned procs · solid = baseline, faded = after-scroll · lower is better",
             "ext": mem_ext,
             "fmt": lambda v, p, tag: (
@@ -339,7 +347,7 @@ def build_svg(
     parts: list[str] = []
     parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}" role="img" aria-label="macOS Desktop Framework Benchmark Chart">'
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="{platform_name} Desktop Framework Benchmark Chart">'
     )
     parts.append(
         "<defs>"
@@ -362,7 +370,7 @@ def build_svg(
     hy = outer_pad
     parts.append(
         f'<text x="{hx}" y="{hy + 26}" font-family=\'{FONT_SANS}\' font-size="24" font-weight="700" fill="{c_ink}">'
-        "macOS Desktop Framework Benchmark</text>"
+        f"{platform_name} Desktop Framework Benchmark</text>"
     )
     parts.append(
         f'<text x="{hx}" y="{hy + 47}" font-family=\'{FONT_SANS}\' font-size="13" fill="{c_sub}">'
@@ -656,13 +664,24 @@ def build_svg(
     commit = git_info.get("commit", "unknown")
     dirty = " (dirty)" if git_info.get("dirty") else ""
 
-    meta_line_1 = (
-        f"Machine: {model} · {cpu} ({cores} cores, {mem_gb} GB RAM, {arch}) · "
-        f"macOS {os_ver} ({os_build}) · Display {disp} @{scale}x {display_fps} Hz"
-    )
-    meta_line_2 = (
-        f"Run: {ts} · profile={profile} · power={power} · {load_txt} · thermal={thermal} · git={commit}{dirty}"
-    )
+    if windows:
+        gpu = machine.get("gpu", "?")
+        scale_txt = f"{float(machine.get('display_scale', 1) or 1) * 100:.0f}%"
+        meta_line_1 = (
+            f"Machine: {cpu} ({cores} logical cores, {mem_gb} GB RAM) · {gpu} · "
+            f"{os_ver} ({os_build}) · Display {disp} @{scale_txt} {display_fps} Hz"
+        )
+        meta_line_2 = (
+            f"Run: {ts} · profile={profile} · power={power} · plan={preflight.get('power_plan', '?')} · git={commit}{dirty}"
+        )
+    else:
+        meta_line_1 = (
+            f"Machine: {model} · {cpu} ({cores} cores, {mem_gb} GB RAM, {arch}) · "
+            f"macOS {os_ver} ({os_build}) · Display {disp} @{scale}x {display_fps} Hz"
+        )
+        meta_line_2 = (
+            f"Run: {ts} · profile={profile} · power={power} · {load_txt} · thermal={thermal} · git={commit}{dirty}"
+        )
 
     parts.append(
         f'<text x="{outer_pad + 16}" y="{fy + 20}" font-family=\'{FONT_MONO}\' font-size="10.2" font-weight="600" fill="{c_ink}">'

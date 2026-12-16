@@ -1,0 +1,1454 @@
+//! Windows counterpart of runner/main.swift. It launches each app of build/windows/ through the protocol of
+//! spec/SPEC.md and spec/WINDOWS.md and writes summary.json (the macOS schema), summary.md, meta.json and raw/.
+//!
+//! Differences from the macOS runner, all Windows-forced (spec/WINDOWS.md has the details):
+//! - Process attribution: every app runs in its own Job Object, so every process it starts (renderers, GPU processes,
+//!   WebView2) is counted, and CPU time comes from the job's accounting, exited processes included.
+//! - Memory: "footprint" keys hold the summed private working set, "rss" keys the summed working set.
+//! - First on-screen window: EnumWindows (the macOS runner uses CGWindowList); "window server" deltas are dwm.exe's.
+//! - No xctrace: the frame statistics come from each app's own frame clock only.
+//! - Idle gate: before every sample the PC must have had no keyboard or mouse input for `--idle-gate-s`; a sample
+//!   during which input arrives is thrown away and run again.
+
+mod stats;
+mod win;
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use stats::{compute_frame_stats, compute_stats, DistStats, FrameStats};
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+use win::{Job, ProcMem};
+
+const EXPECTED_ROW0_TITLE: &str = "Elena Meyer — Event Loop #0";
+const MB: f64 = 1024.0 * 1024.0;
+
+// MARK: - Apps
+
+struct AppSpec {
+    id: &'static str,
+    /// Folder under build/windows: the whole Release output, measured as the app's size.
+    folder: &'static str,
+    exe: &'static str,
+}
+
+const KNOWN_APPS: &[AppSpec] = &[
+    AppSpec { id: "winui", folder: "BenchWinUI", exe: "BenchWinUI.exe" },
+    AppSpec { id: "wpf", folder: "BenchWpf", exe: "BenchWpf.exe" },
+    AppSpec { id: "nitro-ui", folder: "BenchNitroUI", exe: "BenchNitroUI.exe" },
+    AppSpec { id: "react-native-windows", folder: "BenchRNW", exe: "BenchRNW.exe" },
+    AppSpec { id: "electron", folder: "BenchElectron", exe: "BenchElectron.exe" },
+    AppSpec { id: "tauri", folder: "BenchTauri", exe: "BenchTauri.exe" },
+    AppSpec { id: "gpui", folder: "BenchGPUI", exe: "BenchGPUI.exe" },
+];
+
+// MARK: - Options
+
+struct Options {
+    profile: String,
+    apps_dir: PathBuf,
+    out_dir: PathBuf,
+    apps: Vec<String>,
+    startup_runs: usize,
+    rounds: usize,
+    warmup_s: f64,
+    idle_s: f64,
+    scroll_s: f64,
+    scroll_speed: f64,
+    cooldown_s: f64,
+    update_s: f64,
+    mount_reps: usize,
+    mount_pause_ms: u64,
+    allow_occluded: bool,
+    burn_ms: f64,
+    idle_gate_s: f64,
+    max_retries: usize,
+    banner: Option<String>,
+    unsupported: BTreeMap<String, String>,
+}
+
+fn repo_root() -> PathBuf {
+    let mut dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
+    for _ in 0..6 {
+        if dir.join("spec").join("SPEC.md").exists() {
+            return dir;
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    std::env::current_dir().unwrap()
+}
+
+fn parse_options(root: &Path) -> Options {
+    let mut o = Options {
+        profile: "smoke".into(),
+        apps_dir: root.join("build").join("windows"),
+        out_dir: root.join("results").join("windows-smoke"),
+        apps: KNOWN_APPS.iter().map(|a| a.id.to_string()).collect(),
+        startup_runs: 4,
+        rounds: 1,
+        warmup_s: 2.0,
+        idle_s: 3.0,
+        scroll_s: 3.0,
+        scroll_speed: 4000.0,
+        cooldown_s: 2.0,
+        update_s: 2.0,
+        mount_reps: 4,
+        mount_pause_ms: 250,
+        allow_occluded: false,
+        burn_ms: 0.0,
+        idle_gate_s: 60.0,
+        max_retries: 3,
+        banner: None,
+        unsupported: BTreeMap::new(),
+    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut saw_out = false;
+    let mut i = 0;
+    let mut overrides: Vec<(String, String)> = Vec::new();
+    while i < args.len() {
+        let a = args[i].clone();
+        let mut next = || {
+            i += 1;
+            args.get(i).cloned().unwrap_or_else(|| {
+                eprintln!("Missing value for {a}");
+                std::process::exit(2)
+            })
+        };
+        match a.as_str() {
+            "--profile" => {
+                o.profile = next();
+                if o.profile == "full" {
+                    (o.startup_runs, o.rounds, o.warmup_s, o.idle_s, o.scroll_s) = (20, 3, 10.0, 30.0, 10.0);
+                    (o.cooldown_s, o.update_s, o.mount_reps, o.mount_pause_ms) = (10.0, 5.0, 10, 400);
+                    if !saw_out {
+                        o.out_dir = root.join("results").join("windows-full");
+                    }
+                }
+            }
+            "--out" => {
+                o.out_dir = PathBuf::from(next());
+                saw_out = true;
+            }
+            "--apps-dir" => o.apps_dir = PathBuf::from(next()),
+            "--apps" => o.apps = next().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
+            "--banner" => o.banner = Some(next()),
+            "--unsupported" => {
+                // id=reason
+                let v = next();
+                if let Some((id, reason)) = v.split_once('=') {
+                    o.unsupported.insert(id.to_string(), reason.to_string());
+                }
+            }
+            "--allow-occluded" => o.allow_occluded = true,
+            other => {
+                let value = next();
+                overrides.push((other.to_string(), value));
+            }
+        }
+        i += 1;
+    }
+    for (k, v) in overrides {
+        let f = || v.parse::<f64>().unwrap_or_else(|_| panic!("bad number for {k}"));
+        match k.as_str() {
+            "--startup-runs" => o.startup_runs = f() as usize,
+            "--rounds" => o.rounds = f() as usize,
+            "--warmup-s" => o.warmup_s = f(),
+            "--idle-s" => o.idle_s = f(),
+            "--scroll-s" => o.scroll_s = f(),
+            "--scroll-speed" => o.scroll_speed = f(),
+            "--cooldown-s" => o.cooldown_s = f(),
+            "--update-s" => o.update_s = f(),
+            "--mount-reps" => o.mount_reps = f() as usize,
+            "--mount-pause-ms" => o.mount_pause_ms = f() as u64,
+            "--burn-ms" => o.burn_ms = f(),
+            "--idle-gate-s" => o.idle_gate_s = f(),
+            "--max-retries" => o.max_retries = f() as usize,
+            _ => {
+                eprintln!("Unknown option {k}");
+                std::process::exit(2);
+            }
+        }
+    }
+    o
+}
+
+// MARK: - Logging and files
+
+static LOG: std::sync::Mutex<Option<fs::File>> = std::sync::Mutex::new(None);
+
+fn log(msg: &str) {
+    let line = format!("[{}] {msg}", timestamp_local());
+    println!("{line}");
+    if let Some(f) = LOG.lock().unwrap().as_mut() {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+/// UTC time of day, HH:MM:SS.
+fn timestamp_local() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) % 86_400;
+    format!("{:02}:{:02}:{:02}Z", secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+fn write_json<T: Serialize>(value: &T, path: &Path) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, serde_json::to_string_pretty(value).unwrap());
+}
+
+fn read_json_lines(path: &Path) -> Vec<Map<String, Value>> {
+    let Ok(text) = fs::read_to_string(path) else { return vec![] };
+    text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v.as_object().cloned()).collect()
+}
+
+fn read_json(path: &Path) -> Option<Map<String, Value>> {
+    fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned())
+}
+
+fn num(m: Option<&Map<String, Value>>, key: &str) -> Option<f64> {
+    m?.get(key)?.as_f64()
+}
+
+fn sleep_ms(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+// MARK: - Idle gate
+
+/// Waits until nobody has touched the keyboard or mouse for `gate_s` seconds and the input desktop is available.
+fn wait_for_idle(gate_s: f64) {
+    let gate_ms = (gate_s * 1000.0) as u64;
+    let mut announced = false;
+    loop {
+        let idle = win::idle_ms();
+        if idle >= gate_ms && win::input_desktop_available() {
+            if announced {
+                log(&format!("  idle for {} s, resuming", idle / 1000));
+            }
+            return;
+        }
+        if !announced {
+            log(&format!("  holding: the PC was used {} s ago (gate {} s){}", idle / 1000, gate_s, if win::input_desktop_available() { "" } else { ", input desktop locked" }));
+            announced = true;
+        }
+        sleep_ms(1000);
+    }
+}
+
+/// Runs `sample` after the idle gate; reruns it (up to `max_retries` times) when input arrived while it ran.
+fn gated<T>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize) {
+    let mut discarded = 0;
+    loop {
+        wait_for_idle(opts.idle_gate_s);
+        let before = win::last_input_tick();
+        let result = sample();
+        if win::last_input_tick() == before || discarded >= opts.max_retries {
+            if discarded >= opts.max_retries && win::last_input_tick() != before {
+                log(&format!("    {what}: input during the sample again; kept after {discarded} retries"));
+            }
+            return (result, discarded);
+        }
+        discarded += 1;
+        log(&format!("    {what}: someone used the PC during the sample; discarded, rerunning ({discarded})"));
+    }
+}
+
+// MARK: - Size
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SizeSample {
+    app: String,
+    bundle_name: String,
+    app_apparent_bytes: u64,
+    app_disk_bytes: u64,
+    zip_bytes: u64,
+    file_count: u64,
+}
+
+fn walk_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let p = e.path();
+            match e.file_type() {
+                Ok(t) if t.is_dir() => walk_files(&p, out),
+                Ok(t) if t.is_file() => out.push(p),
+                _ => {}
+            }
+        }
+    }
+}
+
+fn measure_size(spec: &AppSpec, opts: &Options, tmp: &Path) -> SizeSample {
+    let dir = opts.apps_dir.join(spec.folder);
+    let mut files = Vec::new();
+    walk_files(&dir, &mut files);
+    let cluster = win::cluster_size(&dir);
+    let apparent = files.iter().filter_map(|f| fs::metadata(f).ok()).map(|m| m.len()).sum();
+    let disk = files.iter().map(|f| win::disk_bytes(f, cluster)).sum();
+    let zip = tmp.join(format!("{}.zip", spec.id));
+    let _ = fs::remove_file(&zip);
+    // Windows' bsdtar: -a picks the format from the .zip suffix (deflate).
+    let _ = Command::new("tar.exe").arg("-a").arg("-c").arg("-f").arg(&zip).arg("-C").arg(&dir).arg(".").output();
+    let zip_bytes = fs::metadata(&zip).map(|m| m.len()).unwrap_or(0);
+    let _ = fs::remove_file(&zip);
+    SizeSample {
+        app: spec.id.into(),
+        bundle_name: spec.folder.into(),
+        app_apparent_bytes: apparent,
+        app_disk_bytes: disk,
+        zip_bytes,
+        file_count: files.len() as u64,
+    }
+}
+
+// MARK: - Samples
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StartupSample {
+    app: String,
+    run_index: usize,
+    dropped_warmup: bool,
+    first_frame_ms: Option<f64>,
+    /// First visible top-level window of the job (EnumWindows), the CGWindowList counterpart.
+    cg_window_ms: Option<f64>,
+    window_client_px: Option<(i32, i32)>,
+    visible_rows: Option<i64>,
+    row_count: Option<i64>,
+    row0_title: Option<String>,
+    aborted: bool,
+    abort_reason: Option<String>,
+    discarded_for_input: usize,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemorySnapshot {
+    process_count: usize,
+    total_private_working_set_bytes: u64,
+    total_working_set_bytes: u64,
+    total_private_commit_bytes: u64,
+    processes: Vec<ProcMem>,
+    dwm_working_set_bytes: Option<u64>,
+}
+
+fn sample_memory(job: &Job) -> MemorySnapshot {
+    let processes = job.memory();
+    MemorySnapshot {
+        process_count: processes.len(),
+        total_private_working_set_bytes: processes.iter().map(|p| p.private_working_set_bytes).sum(),
+        total_working_set_bytes: processes.iter().map(|p| p.working_set_bytes).sum(),
+        total_private_commit_bytes: processes.iter().map(|p| p.private_commit_bytes).sum(),
+        processes,
+        dwm_working_set_bytes: win::dwm_working_set(),
+    }
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LifecycleSample {
+    app: String,
+    round: usize,
+    aborted: bool,
+    abort_reason: Option<String>,
+    max_occlusion_fraction: f64,
+    app_reported_occluded: bool,
+    mem_baseline: Option<MemorySnapshot>,
+    mem_after_scroll: Option<MemorySnapshot>,
+    mem_post_scroll: Option<MemorySnapshot>,
+    dwm_baseline_working_set_bytes: Option<u64>,
+    dwm_delta_after_scroll_bytes: Option<i64>,
+    dwm_delta_post_scroll_bytes: Option<i64>,
+    unattributed_new_pids: Vec<String>,
+    idle_duration_s: f64,
+    idle_cpu_ms: Option<f64>,
+    scroll_duration_ms: Option<f64>,
+    scroll_cpu_ms: Option<f64>,
+    scroll_final_offset: Option<f64>,
+    scroll_target_distance: Option<f64>,
+    scroll_frame_stats: Option<FrameStats>,
+    scroll_blank_rows_supported: Option<bool>,
+    scroll_blank_row_frames: Option<i64>,
+    scroll_total_blank_slots: Option<i64>,
+    burn_ms: f64,
+    discarded_for_input: usize,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateSample {
+    app: String,
+    round: usize,
+    aborted: bool,
+    abort_reason: Option<String>,
+    updates: Option<i64>,
+    duration_ms: Option<f64>,
+    cpu_ms: Option<f64>,
+    cpu_ms_per1000_updates: Option<f64>,
+    frame_stats: Option<FrameStats>,
+    discarded_for_input: usize,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MountSample {
+    app: String,
+    round: usize,
+    aborted: bool,
+    abort_reason: Option<String>,
+    reps: usize,
+    mount_all_ms: Vec<f64>,
+    unmount_all_ms: Vec<f64>,
+    mount_dropped_first_ms: Vec<f64>,
+    unmount_dropped_first_ms: Vec<f64>,
+    discarded_for_input: usize,
+}
+
+fn base_env(opts: &Options, mode: &str, events: &Path, out: Option<&Path>) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("BENCH_MODE".to_string(), mode.to_string()),
+        ("BENCH_EVENTS_FILE".to_string(), events.to_string_lossy().to_string()),
+        ("BENCH_WARMUP_S".to_string(), opts.warmup_s.to_string()),
+        ("BENCH_IDLE_S".to_string(), opts.idle_s.to_string()),
+        ("BENCH_SCROLL_S".to_string(), opts.scroll_s.to_string()),
+        ("BENCH_SCROLL_SPEED".to_string(), opts.scroll_speed.to_string()),
+        ("BENCH_COOLDOWN_S".to_string(), opts.cooldown_s.to_string()),
+        ("BENCH_UPDATE_S".to_string(), opts.update_s.to_string()),
+        ("BENCH_MOUNT_REPS".to_string(), opts.mount_reps.to_string()),
+        ("BENCH_MOUNT_PAUSE_MS".to_string(), opts.mount_pause_ms.to_string()),
+        ("BENCH_BURN_MS".to_string(), opts.burn_ms.to_string()),
+    ];
+    if let Some(out) = out {
+        env.push(("BENCH_OUT_FILE".to_string(), out.to_string_lossy().to_string()));
+    }
+    env
+}
+
+fn exe_path(spec: &AppSpec, opts: &Options) -> PathBuf {
+    opts.apps_dir.join(spec.folder).join(spec.exe)
+}
+
+fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path) -> StartupSample {
+    let events = tmp.join(format!("startup-{}-{run_index}.jsonl", spec.id));
+    let _ = fs::remove_file(&events);
+    let mut env = base_env(opts, "startup", &events, None);
+    env.push(("BENCH_HOLD_MS".into(), "250".into()));
+    let aborted = |reason: &str| StartupSample {
+        app: spec.id.into(),
+        run_index,
+        dropped_warmup: run_index == 0,
+        first_frame_ms: None,
+        cg_window_ms: None,
+        window_client_px: None,
+        visible_rows: None,
+        row_count: None,
+        row0_title: None,
+        aborted: true,
+        abort_reason: Some(reason.into()),
+        discarded_for_input: 0,
+    };
+    let (job, spawn_ns) = match Job::spawn(&exe_path(spec, opts), &env) {
+        Ok(j) => j,
+        Err(e) => return aborted(&format!("spawn_failed: {e}")),
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut window_ns: Option<u64> = None;
+    let mut window_px = None;
+    let mut first: Option<Map<String, Value>> = None;
+    while Instant::now() < deadline {
+        if window_ns.is_none() {
+            if let Some((_, w, h)) = win::main_window(&job.pids()) {
+                window_ns = Some(win::qpc_ns());
+                window_px = Some((w, h));
+            }
+        }
+        if first.is_none() {
+            first = read_json_lines(&events).into_iter().find(|e| e.get("event").and_then(Value::as_str) == Some("first_frame"));
+        }
+        if window_ns.is_some() && first.is_some() {
+            break;
+        }
+        if job.exited() {
+            if first.is_none() {
+                first = read_json_lines(&events).into_iter().find(|e| e.get("event").and_then(Value::as_str) == Some("first_frame"));
+            }
+            break;
+        }
+        sleep_ms(1);
+    }
+    if !job.wait_all_exited(2000) {
+        job.terminate();
+    }
+    drop(job);
+    let _ = fs::remove_file(&events);
+    let ff_ms = first.as_ref().and_then(|e| e.get("ts_ns")).and_then(Value::as_u64).filter(|&t| t >= spawn_ns).map(|t| (t - spawn_ns) as f64 / 1e6);
+    StartupSample {
+        app: spec.id.into(),
+        run_index,
+        dropped_warmup: run_index == 0,
+        first_frame_ms: ff_ms,
+        cg_window_ms: window_ns.filter(|&t| t >= spawn_ns).map(|t| (t - spawn_ns) as f64 / 1e6),
+        window_client_px: window_px,
+        visible_rows: first.as_ref().and_then(|e| e.get("visible_rows")).and_then(Value::as_i64),
+        row_count: first.as_ref().and_then(|e| e.get("row_count")).and_then(Value::as_i64),
+        row0_title: first.as_ref().and_then(|e| e.get("row0_title")).and_then(Value::as_str).map(String::from),
+        aborted: ff_ms.is_none(),
+        abort_reason: ff_ms.is_none().then(|| "missing_first_frame_timeout".to_string()),
+        discarded_for_input: 0,
+    }
+}
+
+fn event_name(e: &Map<String, Value>) -> &str {
+    e.get("event").and_then(Value::as_str).unwrap_or("")
+}
+
+fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64, tmp: &Path, raw_out: &Path) -> LifecycleSample {
+    let events = tmp.join(format!("life-{}-r{round}.jsonl", spec.id));
+    let out = tmp.join(format!("life-{}-r{round}-out.json", spec.id));
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    let env = base_env(opts, "lifecycle", &events, Some(&out));
+    let before_pids: HashSet<u32> = win::all_processes().into_iter().map(|p| p.0).collect();
+    let dwm_before = win::dwm_working_set();
+    let mut s = LifecycleSample {
+        app: spec.id.into(),
+        round,
+        aborted: true,
+        abort_reason: None,
+        max_occlusion_fraction: 0.0,
+        app_reported_occluded: false,
+        mem_baseline: None,
+        mem_after_scroll: None,
+        mem_post_scroll: None,
+        dwm_baseline_working_set_bytes: dwm_before,
+        dwm_delta_after_scroll_bytes: None,
+        dwm_delta_post_scroll_bytes: None,
+        unattributed_new_pids: vec![],
+        idle_duration_s: opts.idle_s,
+        idle_cpu_ms: None,
+        scroll_duration_ms: None,
+        scroll_cpu_ms: None,
+        scroll_final_offset: None,
+        scroll_target_distance: None,
+        scroll_frame_stats: None,
+        scroll_blank_rows_supported: None,
+        scroll_blank_row_frames: None,
+        scroll_total_blank_slots: None,
+        burn_ms: opts.burn_ms,
+        discarded_for_input: 0,
+    };
+    let job = match Job::spawn(&exe_path(spec, opts), &env) {
+        Ok((j, _)) => j,
+        Err(e) => {
+            s.abort_reason = Some(format!("spawn_failed: {e}"));
+            return s;
+        }
+    };
+    let mut seen: HashSet<String> = HashSet::new();
+    let (mut idle_start, mut scroll_start) = (0.0, 0.0);
+    let mut in_scroll = false;
+    let mut scroll_end: Option<Map<String, Value>> = None;
+    let mut last_poll = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs_f64(opts.warmup_s + opts.idle_s + opts.scroll_s + opts.cooldown_s + 45.0);
+    while Instant::now() < deadline {
+        for ev in read_json_lines(&events) {
+            let name = event_name(&ev).to_string();
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            match name.as_str() {
+                "mem_baseline_ready" => {
+                    s.mem_baseline = Some(sample_memory(&job));
+                    let owned: HashSet<u32> = job.pids().into_iter().collect();
+                    s.unattributed_new_pids = win::all_processes()
+                        .into_iter()
+                        .filter(|(pid, _, name)| {
+                            !before_pids.contains(pid) && !owned.contains(pid) && {
+                                let n = name.to_lowercase();
+                                n.starts_with("bench") || n.contains("webview") || n.contains("electron")
+                            }
+                        })
+                        .map(|(pid, _, name)| format!("{name} ({pid})"))
+                        .collect();
+                }
+                "idle_start" => idle_start = job.cpu_ms(),
+                "idle_end" => s.idle_cpu_ms = Some(job.cpu_ms() - idle_start),
+                "scroll_start" => {
+                    scroll_start = job.cpu_ms();
+                    in_scroll = true;
+                }
+                "scroll_end" => {
+                    s.scroll_cpu_ms = Some(job.cpu_ms() - scroll_start);
+                    in_scroll = false;
+                    if ev.get("occluded").and_then(Value::as_bool) == Some(true) {
+                        s.app_reported_occluded = true;
+                    }
+                    scroll_end = Some(ev.clone());
+                    s.mem_after_scroll = Some(sample_memory(&job));
+                }
+                "mem_cooldown_ready" => s.mem_post_scroll = Some(sample_memory(&job)),
+                _ => {}
+            }
+        }
+        if seen.contains("done") || seen.contains("error") {
+            break;
+        }
+        if in_scroll && last_poll.elapsed() >= Duration::from_millis(250) {
+            last_poll = Instant::now();
+            let pids = job.pids();
+            if let Some((hwnd, _, _)) = win::main_window(&pids) {
+                s.max_occlusion_fraction = s.max_occlusion_fraction.max(win::occlusion_fraction(hwnd, &pids));
+            }
+        }
+        if job.exited() {
+            break;
+        }
+        sleep_ms(15);
+    }
+    if !job.wait_all_exited(3000) {
+        job.terminate();
+    }
+    drop(job);
+    if let Ok(data) = fs::read(&out) {
+        let _ = fs::write(raw_out, data);
+    }
+    let app_out = read_json(&out);
+    let intervals: Vec<f64> = app_out
+        .as_ref()
+        .and_then(|o| o.get("scroll_intervals_ms"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    let duration = num(scroll_end.as_ref(), "duration_ms").or(num(app_out.as_ref(), "duration_ms"));
+    s.scroll_duration_ms = duration;
+    s.scroll_frame_stats = duration.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
+    s.scroll_final_offset = num(scroll_end.as_ref(), "final_offset");
+    s.scroll_target_distance = num(scroll_end.as_ref(), "target_distance");
+    s.scroll_blank_rows_supported = scroll_end.as_ref().and_then(|e| e.get("blank_rows_supported")).and_then(Value::as_bool);
+    s.scroll_blank_row_frames = scroll_end.as_ref().and_then(|e| e.get("blank_row_frames")).and_then(Value::as_i64);
+    s.scroll_total_blank_slots = scroll_end.as_ref().and_then(|e| e.get("total_blank_slots")).and_then(Value::as_i64);
+    let dwm = |snap: &Option<MemorySnapshot>| match (dwm_before, snap.as_ref().and_then(|m| m.dwm_working_set_bytes)) {
+        (Some(b), Some(a)) => Some(a as i64 - b as i64),
+        _ => None,
+    };
+    s.dwm_delta_after_scroll_bytes = dwm(&s.mem_after_scroll);
+    s.dwm_delta_post_scroll_bytes = dwm(&s.mem_post_scroll);
+    s.abort_reason = if seen.contains("error") {
+        Some("app_error".into())
+    } else if !seen.contains("scroll_end") {
+        Some("incomplete_lifecycle".into())
+    } else if !opts.allow_occluded && (s.app_reported_occluded || s.max_occlusion_fraction > 0.25) {
+        Some(format!("window_occluded_{:.0}pct", s.max_occlusion_fraction * 100.0))
+    } else {
+        None
+    };
+    s.aborted = s.abort_reason.is_some();
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    s
+}
+
+fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64, tmp: &Path, raw_out: &Path) -> UpdateSample {
+    let events = tmp.join(format!("upd-{}-r{round}.jsonl", spec.id));
+    let out = tmp.join(format!("upd-{}-r{round}-out.json", spec.id));
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    let env = base_env(opts, "update", &events, Some(&out));
+    let mut sample = UpdateSample {
+        app: spec.id.into(),
+        round,
+        aborted: true,
+        abort_reason: None,
+        updates: None,
+        duration_ms: None,
+        cpu_ms: None,
+        cpu_ms_per1000_updates: None,
+        frame_stats: None,
+        discarded_for_input: 0,
+    };
+    let job = match Job::spawn(&exe_path(spec, opts), &env) {
+        Ok((j, _)) => j,
+        Err(e) => {
+            sample.abort_reason = Some(format!("spawn_failed: {e}"));
+            return sample;
+        }
+    };
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut cpu_start = 0.0;
+    let mut active = false;
+    let mut end: Option<Map<String, Value>> = None;
+    let mut occluded = false;
+    let mut max_occ: f64 = 0.0;
+    let mut last_poll = Instant::now();
+    let deadline = Instant::now() + Duration::from_secs_f64(opts.update_s + 30.0);
+    while Instant::now() < deadline {
+        for ev in read_json_lines(&events) {
+            let name = event_name(&ev).to_string();
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            if name == "update_start" {
+                cpu_start = job.cpu_ms();
+                active = true;
+            } else if name == "update_end" {
+                sample.cpu_ms = Some(job.cpu_ms() - cpu_start);
+                active = false;
+                occluded |= ev.get("occluded").and_then(Value::as_bool) == Some(true);
+                end = Some(ev);
+            }
+        }
+        if seen.contains("done") || seen.contains("error") {
+            break;
+        }
+        if active && last_poll.elapsed() >= Duration::from_millis(250) {
+            last_poll = Instant::now();
+            let pids = job.pids();
+            if let Some((hwnd, _, _)) = win::main_window(&pids) {
+                max_occ = max_occ.max(win::occlusion_fraction(hwnd, &pids));
+            }
+        }
+        if job.exited() {
+            break;
+        }
+        sleep_ms(15);
+    }
+    if !job.wait_all_exited(3000) {
+        job.terminate();
+    }
+    drop(job);
+    if let Ok(data) = fs::read(&out) {
+        let _ = fs::write(raw_out, data);
+    }
+    let raw = read_json(&out);
+    let intervals: Vec<f64> = raw
+        .as_ref()
+        .and_then(|o| o.get("update_intervals_ms"))
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    sample.updates = end.as_ref().and_then(|e| e.get("updates")).and_then(Value::as_i64).or(raw.as_ref().and_then(|r| r.get("updates")).and_then(Value::as_i64));
+    sample.duration_ms = num(end.as_ref(), "duration_ms").or(num(raw.as_ref(), "duration_ms"));
+    sample.frame_stats = sample.duration_ms.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
+    sample.cpu_ms_per1000_updates = match (sample.cpu_ms, sample.updates) {
+        (Some(c), Some(u)) if u > 0 => Some(c * 1000.0 / u as f64),
+        _ => None,
+    };
+    sample.abort_reason = if sample.updates.is_none() {
+        Some("incomplete_update".into())
+    } else if !opts.allow_occluded && (occluded || max_occ > 0.25) {
+        Some(format!("window_occluded_{:.0}pct", max_occ * 100.0))
+    } else {
+        None
+    };
+    sample.aborted = sample.abort_reason.is_some();
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    sample
+}
+
+fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> MountSample {
+    let events = tmp.join(format!("mnt-{}-r{round}.jsonl", spec.id));
+    let out = tmp.join(format!("mnt-{}-r{round}-out.json", spec.id));
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    let env = base_env(opts, "mount", &events, Some(&out));
+    let mut sample = MountSample {
+        app: spec.id.into(),
+        round,
+        aborted: true,
+        abort_reason: None,
+        reps: 0,
+        mount_all_ms: vec![],
+        unmount_all_ms: vec![],
+        mount_dropped_first_ms: vec![],
+        unmount_dropped_first_ms: vec![],
+        discarded_for_input: 0,
+    };
+    let job = match Job::spawn(&exe_path(spec, opts), &env) {
+        Ok((j, _)) => j,
+        Err(e) => {
+            sample.abort_reason = Some(format!("spawn_failed: {e}"));
+            return sample;
+        }
+    };
+    let timeout = opts.mount_reps as f64 * (opts.mount_pause_ms as f64 * 2.0 / 1000.0 + 5.0) + 30.0;
+    let deadline = Instant::now() + Duration::from_secs_f64(timeout);
+    while Instant::now() < deadline {
+        if read_json_lines(&events).iter().any(|e| matches!(event_name(e), "done" | "error")) || job.exited() {
+            break;
+        }
+        sleep_ms(20);
+    }
+    if !job.wait_all_exited(3000) {
+        job.terminate();
+    }
+    drop(job);
+    let raw = read_json(&out);
+    let list = |key: &str| -> Vec<f64> {
+        raw.as_ref().and_then(|r| r.get(key)).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default()
+    };
+    sample.mount_all_ms = list("mount_ms");
+    sample.unmount_all_ms = list("unmount_ms");
+    let drop_first = |v: &Vec<f64>| if v.len() > 1 { v[1..].to_vec() } else { v.clone() };
+    sample.mount_dropped_first_ms = drop_first(&sample.mount_all_ms);
+    sample.unmount_dropped_first_ms = drop_first(&sample.unmount_all_ms);
+    sample.reps = sample.mount_all_ms.len();
+    sample.abort_reason = sample.mount_all_ms.is_empty().then(|| "incomplete_mount".to_string());
+    sample.aborted = sample.abort_reason.is_some();
+    let _ = fs::remove_file(&events);
+    let _ = fs::remove_file(&out);
+    sample
+}
+
+// MARK: - Meta
+
+fn capture(exe: &str, args: &[&str]) -> String {
+    Command::new(exe)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").trim().to_string())
+        .unwrap_or_default()
+}
+
+fn powershell(script: &str) -> String {
+    Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+fn package_version(path: &Path) -> Option<String> {
+    read_json(path)?.get("version")?.as_str().map(String::from)
+}
+
+fn toolchains(root: &Path) -> Map<String, Value> {
+    let mut m = Map::new();
+    let mut put = |k: &str, v: String| {
+        if !v.is_empty() {
+            m.insert(k.into(), Value::String(v));
+        }
+    };
+    put("rustc", capture("rustc", &["--version"]));
+    put("cargo", capture("cargo", &["--version"]));
+    put("bun", capture("bun", &["--version"]));
+    put("node", capture("node", &["--version"]));
+    put("dotnet_sdk", std::env::var("BENCH_DOTNET_SDK").unwrap_or_default());
+    put(
+        "visual_studio_build_tools",
+        powershell("& \"${env:ProgramFiles(x86)}\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -products * -latest -property catalog_productDisplayVersion"),
+    );
+    put("windows_sdk", "10.0.26100.0".into());
+    put(
+        "webview2_runtime",
+        win::registry_string(r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "pv").unwrap_or_default(),
+    );
+    put(
+        "windows_app_runtime",
+        powershell("(Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Sort-Object Version -Descending | Select-Object -First 1).Version.ToString()"),
+    );
+    if let Some(v) = package_version(&root.join("apps/nitro-ui-windows/node_modules/nitro-ui-windows/package.json")) {
+        put("nitro_ui_windows", v);
+    }
+    if let Some(v) = package_version(&root.join("apps/electron/node_modules/electron/package.json")) {
+        put("electron", v);
+    }
+    m
+}
+
+fn web_dist_hashes(root: &Path) -> Map<String, Value> {
+    let dist = root.join("apps/web/dist");
+    let mut files = Vec::new();
+    walk_files(&dist, &mut files);
+    files.sort();
+    let mut m = Map::new();
+    for f in files {
+        let rel = f.strip_prefix(&dist).unwrap().to_string_lossy().replace('\\', "/");
+        let hash = Command::new("certutil").arg("-hashfile").arg(&f).arg("SHA256").output().ok().and_then(|o| {
+            String::from_utf8_lossy(&o.stdout).lines().nth(1).map(|l| l.replace(' ', "").to_lowercase())
+        });
+        if let Some(h) = hash {
+            m.insert(rel, Value::String(h));
+        }
+    }
+    m
+}
+
+fn machine_meta() -> (Value, f64) {
+    let d = win::display();
+    let cv = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let build = format!(
+        "{}.{}",
+        win::registry_string(cv, "CurrentBuild").unwrap_or_default(),
+        win::registry_dword(cv, "UBR").unwrap_or(0)
+    );
+    let refresh_ms = 1000.0 / d.refresh_hz.max(1) as f64;
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+    (
+        json!({
+            "model": win::registry_string(r"HARDWARE\DESCRIPTION\System\BIOS", "SystemProductName").unwrap_or_default(),
+            "arch": std::env::consts::ARCH,
+            "cpu": win::registry_string(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").unwrap_or_default(),
+            "cores": cores,
+            "memory_gb": win::memory_gb(),
+            "gpu": d.gpu,
+            "os_version": format!("{} {}", win::registry_string(cv, "ProductName").unwrap_or_default().replace("Windows 10", "Windows 11"), win::registry_string(cv, "DisplayVersion").unwrap_or_default()),
+            "os_build": build,
+            "display_pixels": format!("{}x{}", d.width, d.height),
+            "display_logical": format!("{}x{}", (d.width as f64 / d.scale).round(), (d.height as f64 / d.scale).round()),
+            "display_scale": d.scale,
+            "display_max_fps": d.refresh_hz,
+            "refresh_interval_ms": refresh_ms,
+        }),
+        refresh_ms,
+    )
+}
+
+fn preflight() -> Value {
+    let (power, battery) = win::power_source();
+    let scheme = capture("powercfg", &["/getactivescheme"]);
+    let plan = scheme.split('(').nth(1).map(|s| s.trim_end_matches(')').trim().to_string()).unwrap_or(scheme.clone());
+    let defender = powershell("try { $s = Get-MpComputerStatus -ErrorAction Stop; \"$($s.RealTimeProtectionEnabled)\" } catch { 'unknown' }");
+    let game_mode = powershell("(Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\GameBar' -Name AutoGameModeEnabled -ErrorAction SilentlyContinue).AutoGameModeEnabled");
+    let hags = win::registry_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode");
+    let mut warnings = vec![];
+    if power != "ac" {
+        warnings.push("not_on_ac_power".to_string());
+    }
+    json!({
+        "power_source": power,
+        "battery_percent": battery,
+        "power_plan": plan,
+        "defender_realtime_protection": defender,
+        "game_mode_auto": if game_mode.is_empty() { "default".to_string() } else { game_mode },
+        "hardware_gpu_scheduling": hags.map(|v| if v == 2 { "on" } else { "off" }).unwrap_or("default"),
+        "input_desktop_available": win::input_desktop_available(),
+        "display_kept_awake_by_runner": true,
+        "warnings": warnings,
+        "note": "Recorded only: the runner changes no system setting (no Defender exclusions, no power plan change).",
+    })
+}
+
+// MARK: - Summary
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSummary {
+    app: String,
+    display_label: String,
+    unsupported: bool,
+    unsupported_reason: Option<String>,
+    row0_verified: bool,
+    row0_title_observed: Option<String>,
+    size: Option<SizeSample>,
+    warm_start_first_frame_ms: Option<DistStats>,
+    warm_start_cg_window_ms: Option<DistStats>,
+    warm_start_aborted: usize,
+    #[serde(rename = "memBaselineFootprintMB")]
+    mem_baseline_footprint_mb: Option<DistStats>,
+    #[serde(rename = "memAfterScrollFootprintMB")]
+    mem_after_scroll_footprint_mb: Option<DistStats>,
+    #[serde(rename = "memPostScrollFootprintMB")]
+    mem_post_scroll_footprint_mb: Option<DistStats>,
+    #[serde(rename = "memBaselineRssMB")]
+    mem_baseline_rss_mb: Option<DistStats>,
+    #[serde(rename = "memAfterScrollRssMB")]
+    mem_after_scroll_rss_mb: Option<DistStats>,
+    #[serde(rename = "memPostScrollRssMB")]
+    mem_post_scroll_rss_mb: Option<DistStats>,
+    mem_process_count: Option<usize>,
+    #[serde(rename = "memFootprintToolMB")]
+    mem_footprint_tool_mb: Option<f64>,
+    mem_process_names: Vec<String>,
+    unattributed_helper_count: usize,
+    #[serde(rename = "windowServerDeltaAfterScrollMB")]
+    window_server_delta_after_scroll_mb: Option<f64>,
+    #[serde(rename = "windowServerDeltaPostScrollMB")]
+    window_server_delta_post_scroll_mb: Option<f64>,
+    idle_cpu_ms: Option<DistStats>,
+    scroll_cpu_ms: Option<DistStats>,
+    scroll_p50_ms: Option<DistStats>,
+    scroll_p95_ms: Option<DistStats>,
+    scroll_p99_ms: Option<DistStats>,
+    scroll_max_ms: Option<DistStats>,
+    scroll_over15x_count: Option<usize>,
+    scroll_effective_fps: Option<DistStats>,
+    scroll_blank_rows_supported: Option<bool>,
+    scroll_blank_row_frames_total: i64,
+    lifecycle_valid_n: usize,
+    lifecycle_aborted_n: usize,
+    xctrace_hitch_ratio_ms_per_s: Option<DistStats>,
+    xctrace_hitch_count_total: Option<usize>,
+    xctrace_note: Option<String>,
+    update_cpu_ms: Option<DistStats>,
+    update_cpu_per1k_ms: Option<DistStats>,
+    update_count_median: Option<f64>,
+    update_p50_ms: Option<DistStats>,
+    update_p95_ms: Option<DistStats>,
+    update_p99_ms: Option<DistStats>,
+    update_valid_n: usize,
+    mount_ms: Option<DistStats>,
+    unmount_ms: Option<DistStats>,
+}
+
+fn fmt_size(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / MB)
+}
+
+fn fmt_dist(d: &Option<DistStats>) -> String {
+    match d {
+        Some(d) => format!("{:.1} ms (IQR {:.1}, n={})", d.median, d.iqr, d.n),
+        None => "n/a".into(),
+    }
+}
+
+fn med(d: &Option<DistStats>, digits: usize, unit: &str) -> String {
+    d.as_ref().map(|d| format!("{:.*}{unit}", digits, d.median)).unwrap_or_else(|| "n/a".into())
+}
+
+fn main() {
+    let root = repo_root();
+    let opts = parse_options(&root);
+    let raw_dir = opts.out_dir.join("raw");
+    let _ = fs::create_dir_all(&raw_dir);
+    *LOG.lock().unwrap() = fs::File::create(raw_dir.join("runner.log")).ok();
+    let tmp = std::env::temp_dir().join(format!("bench-runner-windows-{}", std::process::id()));
+    let _ = fs::create_dir_all(&tmp);
+    win::keep_display_awake();
+
+    let apps: Vec<&AppSpec> = opts
+        .apps
+        .iter()
+        .filter_map(|id| {
+            let spec = KNOWN_APPS.iter().find(|a| a.id == id);
+            if spec.is_none() {
+                eprintln!("Unknown app {id}");
+            }
+            spec
+        })
+        .collect();
+    let runnable: Vec<&AppSpec> = apps
+        .iter()
+        .copied()
+        .filter(|a| !opts.unsupported.contains_key(a.id))
+        .filter(|a| {
+            let ok = exe_path(a, &opts).exists();
+            if !ok {
+                log(&format!("Missing build for {} ({}); skipping it", a.id, a.folder));
+            }
+            ok
+        })
+        .collect();
+
+    let (machine, refresh_ms) = machine_meta();
+    let pre = preflight();
+    let git = |args: &[&str]| capture("git", &[&["-C", &root.to_string_lossy()], args].concat());
+    let commit = git(&["rev-parse", "--short", "HEAD"]);
+    let dirty = !Command::new("git").arg("-C").arg(&root).args(["status", "--porcelain"]).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
+    let versions = read_json(&root.join("spec/versions.json")).map(Value::Object).unwrap_or(Value::Null);
+    let timestamp = powershell("(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')");
+    let mut meta = json!({
+        "timestamp": timestamp,
+        "platform": "windows",
+        "profile": opts.profile,
+        "apps": apps.iter().map(|a| a.id).collect::<Vec<_>>(),
+        "unsupported_apps": opts.unsupported,
+        "web_bundle_sha256": web_dist_hashes(&root),
+        "machine": machine,
+        "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
+        "config": {
+            "startup_runs": opts.startup_runs, "rounds": opts.rounds, "warmup_s": opts.warmup_s, "idle_s": opts.idle_s,
+            "scroll_s": opts.scroll_s, "scroll_speed_pt_per_s": opts.scroll_speed, "cooldown_s": opts.cooldown_s,
+            "update_s": opts.update_s, "mount_reps": opts.mount_reps, "mount_pause_ms": opts.mount_pause_ms,
+            "xctrace": false, "presentmon": false, "allow_occluded": opts.allow_occluded, "burn_ms": opts.burn_ms,
+            "idle_gate_s": opts.idle_gate_s, "max_retries_for_input": opts.max_retries,
+        },
+        "preflight": pre,
+        "memory_counters": {
+            "footprint": "sum of PrivateWorkingSetSize (PROCESS_MEMORY_COUNTERS_EX2) over the app's Job Object processes",
+            "rss": "sum of WorkingSetSize over the same processes",
+            "window_server": "dwm.exe working set delta from before launch",
+        },
+        "cpu_counter": "JOBOBJECT_BASIC_ACCOUNTING_INFORMATION TotalUserTime + TotalKernelTime of the app's Job Object",
+        "host_toolchains": toolchains(&root),
+        "versions": versions,
+    });
+    if let Some(b) = &opts.banner {
+        meta["banner_label"] = Value::String(b.clone());
+    }
+    write_json(&meta, &opts.out_dir.join("meta.json"));
+
+    log(&format!(
+        "Starting {} run for apps: {} (display {} Hz, refresh {:.2} ms)",
+        opts.profile,
+        runnable.iter().map(|a| a.id).collect::<Vec<_>>().join(", "),
+        meta["machine"]["display_max_fps"],
+        refresh_ms
+    ));
+
+    // A. Size
+    let mut sizes: Vec<SizeSample> = Vec::new();
+    for spec in &apps {
+        if !opts.apps_dir.join(spec.folder).exists() {
+            continue;
+        }
+        let s = measure_size(spec, &opts, &tmp);
+        log(&format!("  size {}: folder={} disk={} zip={} ({} files)", spec.id, fmt_size(s.app_apparent_bytes), fmt_size(s.app_disk_bytes), fmt_size(s.zip_bytes), s.file_count));
+        write_json(&s, &raw_dir.join(format!("{}-size.json", spec.id)));
+        sizes.push(s);
+    }
+
+    // B. Warm start, rotated, run 0 dropped.
+    let mut startups: Vec<StartupSample> = Vec::new();
+    for run in 0..opts.startup_runs {
+        let offset = run % runnable.len().max(1);
+        let order: Vec<&AppSpec> = runnable[offset..].iter().chain(runnable[..offset].iter()).copied().collect();
+        for spec in order {
+            let (mut s, discarded) = gated(&opts, &format!("startup r{run} {}", spec.id), || run_startup_once(spec, &opts, run, &tmp));
+            s.discarded_for_input = discarded;
+            log(&format!(
+                "  startup r{run} {}: first_frame={} window={}{}{}",
+                spec.id,
+                s.first_frame_ms.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                s.cg_window_ms.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                if s.dropped_warmup { " [dropped]" } else { "" },
+                s.abort_reason.as_ref().map(|r| format!(" [ABORT: {r}]")).unwrap_or_default()
+            ));
+            write_json(&s, &raw_dir.join(format!("{}-startup-r{run}.json", spec.id)));
+            startups.push(s);
+        }
+    }
+
+    // C/D/E. Lifecycle, update, mount: rounds, rotated.
+    let mut lifecycles: Vec<LifecycleSample> = Vec::new();
+    let mut updates: Vec<UpdateSample> = Vec::new();
+    let mut mounts: Vec<MountSample> = Vec::new();
+    for round in 0..opts.rounds {
+        let offset = round % runnable.len().max(1);
+        let order: Vec<&AppSpec> = runnable[offset..].iter().chain(runnable[..offset].iter()).copied().collect();
+        for spec in order {
+            log(&format!("  lifecycle r{round} {}...", spec.id));
+            let raw_out = raw_dir.join(format!("{}-scroll-intervals-r{round}.json", spec.id));
+            let (mut life, discarded) = gated(&opts, &format!("lifecycle r{round} {}", spec.id), || run_lifecycle_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
+            life.discarded_for_input = discarded;
+            let fs_ = life.scroll_frame_stats.as_ref();
+            log(&format!(
+                "    mem={} ({} procs) idleCPU={} scrollCPU={} p50={} p99={} fps={}{}",
+                life.mem_baseline.as_ref().map(|m| fmt_size(m.total_private_working_set_bytes)).unwrap_or("n/a".into()),
+                life.mem_baseline.as_ref().map(|m| m.process_count).unwrap_or(0),
+                life.idle_cpu_ms.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                life.scroll_cpu_ms.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                fs_.map(|f| format!("{:.2}", f.p50_ms)).unwrap_or("n/a".into()),
+                fs_.map(|f| format!("{:.2}", f.p99_ms)).unwrap_or("n/a".into()),
+                fs_.map(|f| format!("{:.1}", f.effective_fps)).unwrap_or("n/a".into()),
+                life.abort_reason.as_ref().map(|r| format!(" [ABORT: {r}]")).unwrap_or_default()
+            ));
+            write_json(&life, &raw_dir.join(format!("{}-lifecycle-r{round}.json", spec.id)));
+            lifecycles.push(life);
+
+            log(&format!("  update r{round} {}...", spec.id));
+            let raw_out = raw_dir.join(format!("{}-update-intervals-r{round}.json", spec.id));
+            let (mut upd, discarded) = gated(&opts, &format!("update r{round} {}", spec.id), || run_update_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
+            upd.discarded_for_input = discarded;
+            log(&format!(
+                "    updates={} cpu={} cpu/1k={}{}",
+                upd.updates.unwrap_or(0),
+                upd.cpu_ms.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                upd.cpu_ms_per1000_updates.map(|v| format!("{v:.1}ms")).unwrap_or("n/a".into()),
+                upd.abort_reason.as_ref().map(|r| format!(" [ABORT: {r}]")).unwrap_or_default()
+            ));
+            write_json(&upd, &raw_dir.join(format!("{}-update-r{round}.json", spec.id)));
+            updates.push(upd);
+
+            log(&format!("  mount r{round} {}...", spec.id));
+            let (mut mnt, discarded) = gated(&opts, &format!("mount r{round} {}", spec.id), || run_mount_once(spec, &opts, round, &tmp));
+            mnt.discarded_for_input = discarded;
+            log(&format!(
+                "    mount={} unmount={} (reps={}, drop 1st)",
+                compute_stats(&mnt.mount_dropped_first_ms).map(|d| format!("{:.1}ms", d.median)).unwrap_or("n/a".into()),
+                compute_stats(&mnt.unmount_dropped_first_ms).map(|d| format!("{:.1}ms", d.median)).unwrap_or("n/a".into()),
+                mnt.reps
+            ));
+            write_json(&mnt, &raw_dir.join(format!("{}-mount-r{round}.json", spec.id)));
+            mounts.push(mnt);
+        }
+    }
+
+    // Summaries
+    let mut summaries: Vec<AppSummary> = Vec::new();
+    for spec in &apps {
+        let id = spec.id.to_string();
+        let size = sizes.iter().find(|s| s.app == id).cloned();
+        if let Some(reason) = opts.unsupported.get(&id).cloned().or_else(|| (!runnable.iter().any(|a| a.id == id)).then(|| "no Windows build".to_string())) {
+            summaries.push(empty_summary(&id, Some(reason), size));
+            continue;
+        }
+        let st_ok: Vec<&StartupSample> = startups.iter().filter(|s| s.app == id && !s.aborted).collect();
+        let st_valid: Vec<&StartupSample> = st_ok.iter().copied().filter(|s| !s.dropped_warmup).collect();
+        let st_abort = startups.iter().filter(|s| s.app == id && !s.dropped_warmup && s.aborted).count();
+        let observed_row0 = st_ok.iter().filter_map(|s| s.row0_title.clone()).find(|t| !t.is_empty());
+        let row0_ok = st_ok.iter().any(|s| s.row_count == Some(100_000) && s.visible_rows.unwrap_or(0) > 0 && s.row0_title.as_deref() == Some(EXPECTED_ROW0_TITLE));
+        let lf_all: Vec<&LifecycleSample> = lifecycles.iter().filter(|s| s.app == id).collect();
+        let lf: Vec<&LifecycleSample> = lf_all.iter().copied().filter(|s| !s.aborted).collect();
+        let up: Vec<&UpdateSample> = updates.iter().filter(|s| s.app == id && !s.aborted).collect();
+        let mn: Vec<&MountSample> = mounts.iter().filter(|s| s.app == id && !s.aborted).collect();
+        let mem = |f: &dyn Fn(&LifecycleSample) -> Option<f64>| compute_stats(&lf.iter().filter_map(|s| f(s)).collect::<Vec<_>>());
+        let first_base = lf.first().and_then(|s| s.mem_baseline.clone());
+        summaries.push(AppSummary {
+            app: id.clone(),
+            display_label: id.clone(),
+            unsupported: false,
+            unsupported_reason: None,
+            row0_verified: row0_ok,
+            row0_title_observed: observed_row0,
+            size,
+            warm_start_first_frame_ms: compute_stats(&st_valid.iter().filter_map(|s| s.first_frame_ms).collect::<Vec<_>>()),
+            warm_start_cg_window_ms: compute_stats(&st_valid.iter().filter_map(|s| s.cg_window_ms).collect::<Vec<_>>()),
+            warm_start_aborted: st_abort,
+            mem_baseline_footprint_mb: mem(&|s| s.mem_baseline.as_ref().map(|m| m.total_private_working_set_bytes as f64 / MB)),
+            mem_after_scroll_footprint_mb: mem(&|s| s.mem_after_scroll.as_ref().map(|m| m.total_private_working_set_bytes as f64 / MB)),
+            mem_post_scroll_footprint_mb: mem(&|s| s.mem_post_scroll.as_ref().map(|m| m.total_private_working_set_bytes as f64 / MB)),
+            mem_baseline_rss_mb: mem(&|s| s.mem_baseline.as_ref().map(|m| m.total_working_set_bytes as f64 / MB)),
+            mem_after_scroll_rss_mb: mem(&|s| s.mem_after_scroll.as_ref().map(|m| m.total_working_set_bytes as f64 / MB)),
+            mem_post_scroll_rss_mb: mem(&|s| s.mem_post_scroll.as_ref().map(|m| m.total_working_set_bytes as f64 / MB)),
+            mem_process_count: first_base.as_ref().map(|m| m.process_count),
+            mem_footprint_tool_mb: None,
+            mem_process_names: first_base
+                .as_ref()
+                .map(|m| m.processes.iter().map(|p| format!("{} ({:.1} MB)", p.name, p.private_working_set_bytes as f64 / MB)).collect())
+                .unwrap_or_default(),
+            unattributed_helper_count: lf_all.iter().map(|s| s.unattributed_new_pids.len()).sum(),
+            window_server_delta_after_scroll_mb: compute_stats(&lf.iter().filter_map(|s| s.dwm_delta_after_scroll_bytes.map(|b| b as f64 / MB)).collect::<Vec<_>>()).map(|d| d.median),
+            window_server_delta_post_scroll_mb: compute_stats(&lf.iter().filter_map(|s| s.dwm_delta_post_scroll_bytes.map(|b| b as f64 / MB)).collect::<Vec<_>>()).map(|d| d.median),
+            idle_cpu_ms: mem(&|s| s.idle_cpu_ms),
+            scroll_cpu_ms: mem(&|s| s.scroll_cpu_ms),
+            scroll_p50_ms: mem(&|s| s.scroll_frame_stats.as_ref().map(|f| f.p50_ms)),
+            scroll_p95_ms: mem(&|s| s.scroll_frame_stats.as_ref().map(|f| f.p95_ms)),
+            scroll_p99_ms: mem(&|s| s.scroll_frame_stats.as_ref().map(|f| f.p99_ms)),
+            scroll_max_ms: mem(&|s| s.scroll_frame_stats.as_ref().map(|f| f.max_ms)),
+            scroll_over15x_count: (!lf.is_empty()).then(|| lf.iter().filter_map(|s| s.scroll_frame_stats.as_ref().map(|f| f.over15x_count)).sum()),
+            scroll_effective_fps: mem(&|s| s.scroll_frame_stats.as_ref().map(|f| f.effective_fps)),
+            scroll_blank_rows_supported: lf.first().and_then(|s| s.scroll_blank_rows_supported),
+            scroll_blank_row_frames_total: lf.iter().filter_map(|s| s.scroll_blank_row_frames).sum(),
+            lifecycle_valid_n: lf.len(),
+            lifecycle_aborted_n: lf_all.len() - lf.len(),
+            xctrace_hitch_ratio_ms_per_s: None,
+            xctrace_hitch_count_total: None,
+            xctrace_note: Some("xctrace is macOS-only; PresentMon needs admin or the Performance Log Users group, so no external frame trace was taken".into()),
+            update_cpu_ms: compute_stats(&up.iter().filter_map(|s| s.cpu_ms).collect::<Vec<_>>()),
+            update_cpu_per1k_ms: compute_stats(&up.iter().filter_map(|s| s.cpu_ms_per1000_updates).collect::<Vec<_>>()),
+            update_count_median: compute_stats(&up.iter().filter_map(|s| s.updates.map(|u| u as f64)).collect::<Vec<_>>()).map(|d| d.median),
+            update_p50_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p50_ms)).collect::<Vec<_>>()),
+            update_p95_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p95_ms)).collect::<Vec<_>>()),
+            update_p99_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p99_ms)).collect::<Vec<_>>()),
+            update_valid_n: up.len(),
+            mount_ms: compute_stats(&mn.iter().flat_map(|s| s.mount_dropped_first_ms.clone()).collect::<Vec<_>>()),
+            unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
+        });
+    }
+    write_json(&summaries, &opts.out_dir.join("summary.json"));
+    let md = summary_markdown(&opts, &meta, &summaries, refresh_ms);
+    let _ = fs::write(opts.out_dir.join("summary.md"), md);
+    log("Wrote summary.json, summary.md and meta.json");
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> AppSummary {
+    AppSummary {
+        app: id.into(),
+        display_label: id.into(),
+        unsupported: true,
+        unsupported_reason: reason,
+        row0_verified: false,
+        row0_title_observed: None,
+        size,
+        warm_start_first_frame_ms: None,
+        warm_start_cg_window_ms: None,
+        warm_start_aborted: 0,
+        mem_baseline_footprint_mb: None,
+        mem_after_scroll_footprint_mb: None,
+        mem_post_scroll_footprint_mb: None,
+        mem_baseline_rss_mb: None,
+        mem_after_scroll_rss_mb: None,
+        mem_post_scroll_rss_mb: None,
+        mem_process_count: None,
+        mem_footprint_tool_mb: None,
+        mem_process_names: vec![],
+        unattributed_helper_count: 0,
+        window_server_delta_after_scroll_mb: None,
+        window_server_delta_post_scroll_mb: None,
+        idle_cpu_ms: None,
+        scroll_cpu_ms: None,
+        scroll_p50_ms: None,
+        scroll_p95_ms: None,
+        scroll_p99_ms: None,
+        scroll_max_ms: None,
+        scroll_over15x_count: None,
+        scroll_effective_fps: None,
+        scroll_blank_rows_supported: None,
+        scroll_blank_row_frames_total: 0,
+        lifecycle_valid_n: 0,
+        lifecycle_aborted_n: 0,
+        xctrace_hitch_ratio_ms_per_s: None,
+        xctrace_hitch_count_total: None,
+        xctrace_note: None,
+        update_cpu_ms: None,
+        update_cpu_per1k_ms: None,
+        update_count_median: None,
+        update_p50_ms: None,
+        update_p95_ms: None,
+        update_p99_ms: None,
+        update_valid_n: 0,
+        mount_ms: None,
+        unmount_ms: None,
+    }
+}
+
+fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refresh_ms: f64) -> String {
+    let m = &meta["machine"];
+    let p = &meta["preflight"];
+    let t = &meta["host_toolchains"];
+    let s = |v: &Value| v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+    let mut md = format!("# Benchmark Summary (`{}`, Windows)\n\n", opts.profile);
+    if let Some(b) = &opts.banner {
+        md += &format!("> **{b}**\n\n");
+    }
+    for (id, reason) in &opts.unsupported {
+        md += &format!("> **Unsupported (`{id}`)**: {reason}\n\n");
+    }
+    md += &format!("- **Timestamp**: `{}`\n", s(&meta["timestamp"]));
+    md += &format!("- **Machine**: `{}` · `{}` ({} logical cores, {} GB RAM, `{}`), GPU `{}`\n", s(&m["model"]), s(&m["cpu"]), m["cores"], m["memory_gb"], s(&m["arch"]), s(&m["gpu"]));
+    md += &format!("- **OS**: `{}` (build `{}`)\n", s(&m["os_version"]), s(&m["os_build"]));
+    md += &format!(
+        "- **Display**: `{}` px at `{}x` scale, `{} Hz` (refresh interval `{:.2} ms`, 1.5x threshold `{:.2} ms`)\n",
+        s(&m["display_pixels"]), m["display_scale"], m["display_max_fps"], refresh_ms, refresh_ms * 1.5
+    );
+    md += &format!("- **Git commit**: `{}`{}\n", s(&meta["git"]["commit"]), if meta["git"]["dirty"] == true { " (dirty)" } else { "" });
+    md += &format!(
+        "- **Preflight**: power=`{}`, plan=`{}`, Defender real-time=`{}`, hardware GPU scheduling=`{}` (recorded, not changed)\n",
+        s(&p["power_source"]), s(&p["power_plan"]), s(&p["defender_realtime_protection"]), s(&p["hardware_gpu_scheduling"])
+    );
+    md += &format!(
+        "- **Host toolchains**: Rust `{}`, .NET SDK `{}`, Bun `{}`, Node `{}`, VS Build Tools `{}`, WebView2 Runtime `{}`, Windows App Runtime `{}`\n",
+        s(&t["rustc"]), s(&t["dotnet_sdk"]), s(&t["bun"]), s(&t["node"]), s(&t["visual_studio_build_tools"]), s(&t["webview2_runtime"]), s(&t["windows_app_runtime"])
+    );
+    md += &format!(
+        "- **Parameters**: startup={} runs (drop 1st), rounds={}, warmup={}s, idle={}s, scroll={}s @ {} pt/s, cooldown={}s, update={}s, mount={} reps (drop 1st), idle gate={}s without input before every sample\n\n",
+        opts.startup_runs, opts.rounds, opts.warmup_s, opts.idle_s, opts.scroll_s, opts.scroll_speed, opts.cooldown_s, opts.update_s, opts.mount_reps, opts.idle_gate_s
+    );
+
+    md += "## A. App Size (the whole Release output folder)\n\n| App | Folder apparent | On disk | `.zip` (`tar -a`) | Files |\n| --- | ---: | ---: | ---: | ---: |\n";
+    for a in summaries {
+        match &a.size {
+            Some(z) => md += &format!("| `{}` | {} | {} | {} | {} |\n", a.display_label, fmt_size(z.app_apparent_bytes), fmt_size(z.app_disk_bytes), fmt_size(z.zip_bytes), z.file_count),
+            None => md += &format!("| `{}` | _n/a_ | _n/a_ | _n/a_ | {} |\n", a.display_label, a.unsupported_reason.clone().unwrap_or_default()),
+        }
+    }
+    md += "\n## B. Warm Start (first run dropped)\n\n| App | First frame with rows (in-app) | First visible window (`EnumWindows`) | Row 0 verified | Aborted |\n| --- | ---: | ---: | :---: | ---: |\n";
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("| `{}` | _unsupported_ | _unsupported_ | — | — |\n", a.display_label);
+        } else {
+            md += &format!("| `{}` | {} | {} | {} | {} |\n", a.display_label, fmt_dist(&a.warm_start_first_frame_ms), fmt_dist(&a.warm_start_cg_window_ms), if a.row0_verified { "yes" } else { "no" }, a.warm_start_aborted);
+        }
+    }
+    md += "\n## C. Memory — Private Working Set & Working Set (all processes in the app's Job Object)\n\n| App | Procs | Baseline private WS | After-scroll private WS | Cooldown private WS | Baseline WS | After-scroll WS | Cooldown WS | dwm.exe Δ (after) | n (aborted) |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n";
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("| `{}` | — | _unsupported_ | — | — | — | — | — | — | — |\n", a.display_label);
+            continue;
+        }
+        md += &format!(
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} ({}) |\n",
+            a.display_label,
+            a.mem_process_count.map(|c| c.to_string()).unwrap_or("n/a".into()),
+            med(&a.mem_baseline_footprint_mb, 1, " MB"),
+            med(&a.mem_after_scroll_footprint_mb, 1, " MB"),
+            med(&a.mem_post_scroll_footprint_mb, 1, " MB"),
+            med(&a.mem_baseline_rss_mb, 1, " MB"),
+            med(&a.mem_after_scroll_rss_mb, 1, " MB"),
+            med(&a.mem_post_scroll_rss_mb, 1, " MB"),
+            a.window_server_delta_after_scroll_mb.map(|v| format!("{v:+.1} MB")).unwrap_or("n/a".into()),
+            a.lifecycle_valid_n,
+            a.lifecycle_aborted_n
+        );
+    }
+    md += "\n### Process Attribution Snapshot (baseline)\n\n";
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("- **`{}`**: _unsupported ({})_\n", a.display_label, a.unsupported_reason.clone().unwrap_or_default());
+        } else {
+            md += &format!(
+                "- **`{}`**: {} (new matching processes outside the job: {})\n",
+                a.display_label,
+                if a.mem_process_names.is_empty() { "_no valid sample_".to_string() } else { a.mem_process_names.join(", ") },
+                a.unattributed_helper_count
+            );
+        }
+    }
+    md += &format!(
+        "\n## D. Idle CPU & E. Scroll (`{}` pt/s for `{}` s = `{}` pt)\n\n| App | Idle CPU ({}s) | Scroll CPU ({}s) | FPS | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) | >1.5x refresh | Blank-row frames |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+        opts.scroll_speed, opts.scroll_s, opts.scroll_speed * opts.scroll_s, opts.idle_s, opts.scroll_s
+    );
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("| `{}` | _unsupported_ | — | — | — | — | — | — | — | — |\n", a.display_label);
+            continue;
+        }
+        let blank = match a.scroll_blank_rows_supported {
+            Some(true) => a.scroll_blank_row_frames_total.to_string(),
+            _ => "n/a".into(),
+        };
+        md += &format!(
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            a.display_label,
+            med(&a.idle_cpu_ms, 1, " ms"),
+            med(&a.scroll_cpu_ms, 1, " ms"),
+            med(&a.scroll_effective_fps, 1, ""),
+            med(&a.scroll_p50_ms, 2, ""),
+            med(&a.scroll_p95_ms, 2, ""),
+            med(&a.scroll_p99_ms, 2, ""),
+            med(&a.scroll_max_ms, 2, ""),
+            a.scroll_over15x_count.map(|c| c.to_string()).unwrap_or("n/a".into()),
+            blank
+        );
+    }
+    md += &format!("\n## F. Visible-Tree Counter Updates (every frame for `{}` s)\n\n| App | Updates | Total CPU (ms) | CPU / 1,000 updates (ms) | p50 (ms) | p95 (ms) | p99 (ms) | n |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", opts.update_s);
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("| `{}` | _unsupported_ | — | — | — | — | — | — |\n", a.display_label);
+            continue;
+        }
+        md += &format!(
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} |\n",
+            a.display_label,
+            a.update_count_median.map(|v| format!("{v:.0}")).unwrap_or("n/a".into()),
+            med(&a.update_cpu_ms, 1, ""),
+            med(&a.update_cpu_per1k_ms, 1, ""),
+            med(&a.update_p50_ms, 2, ""),
+            med(&a.update_p95_ms, 2, ""),
+            med(&a.update_p99_ms, 2, ""),
+            a.update_valid_n
+        );
+    }
+    md += "\n## G. Mount / Unmount 2,000 Non-Virtualized Text Rows (first rep dropped)\n\n| App | Mount median (ms) | Unmount median (ms) |\n| --- | ---: | ---: |\n";
+    for a in summaries {
+        if a.unsupported {
+            md += &format!("| `{}` | _unsupported_ | _unsupported_ |\n", a.display_label);
+        } else {
+            md += &format!("| `{}` | {} | {} |\n", a.display_label, fmt_dist(&a.mount_ms), fmt_dist(&a.unmount_ms));
+        }
+    }
+    md
+}
