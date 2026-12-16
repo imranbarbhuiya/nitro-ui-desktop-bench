@@ -37,8 +37,8 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClientRect, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow,
-    WindowFromPoint, GA_ROOT, GW_OWNER, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    EnumWindows, GetAncestor, GetClientRect, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, ShowWindow, WindowFromPoint, GA_ROOT, GW_OWNER, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
 };
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -475,6 +475,19 @@ unsafe extern "system" fn restore_console_on_ctrl(_ctrl_type: u32) -> BOOL {
     restore_console();
     // Not handled: the default handler still ends the runner (and, through the jobs, the app under test).
     0
+}
+
+/// The process that owns the foreground window, if there is one.
+pub fn foreground_pid() -> Option<u32> {
+    unsafe {
+        let window = GetForegroundWindow();
+        if window.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(window, &mut pid);
+        (pid != 0).then_some(pid)
+    }
 }
 
 /// Milliseconds since the last keyboard or mouse input in this session.

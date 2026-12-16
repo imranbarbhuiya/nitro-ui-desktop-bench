@@ -378,6 +378,8 @@ struct LifecycleSample {
     scroll_blank_rows_supported: Option<bool>,
     scroll_blank_row_frames: Option<i64>,
     scroll_total_blank_slots: Option<i64>,
+    /// Share of the scroll's occlusion polls at which the foreground window belonged to the app (recorded, not gated).
+    scroll_foreground_fraction: Option<f64>,
     burn_ms: f64,
     discarded_for_input: usize,
 }
@@ -394,6 +396,8 @@ struct UpdateSample {
     cpu_ms: Option<f64>,
     cpu_ms_per1000_updates: Option<f64>,
     frame_stats: Option<FrameStats>,
+    /// Share of the occlusion polls at which the foreground window belonged to the app (recorded, not gated).
+    foreground_fraction: Option<f64>,
     discarded_for_input: usize,
 }
 
@@ -539,6 +543,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         scroll_final_offset: None,
         scroll_target_distance: None,
         scroll_frame_stats: None,
+        scroll_foreground_fraction: None,
         scroll_blank_rows_supported: None,
         scroll_blank_row_frames: None,
         scroll_total_blank_slots: None,
@@ -556,6 +561,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     let (mut idle_start, mut scroll_start) = (0.0, 0.0);
     let mut in_scroll = false;
     let mut scroll_end: Option<Map<String, Value>> = None;
+    let mut foreground = ForegroundTally::default();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.warmup_s + opts.idle_s + opts.scroll_s + opts.cooldown_s + 45.0);
     while Instant::now() < deadline {
@@ -604,6 +610,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         if in_scroll && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
+            foreground.poll(&pids);
             if let Some((hwnd, _, _)) = win::main_window(&pids) {
                 s.max_occlusion_fraction = s.max_occlusion_fraction.max(win::occlusion_fraction(hwnd, &pids));
             }
@@ -629,6 +636,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         .unwrap_or_default();
     let duration = num(scroll_end.as_ref(), "duration_ms").or(num(app_out.as_ref(), "duration_ms"));
     s.scroll_duration_ms = duration;
+    s.scroll_foreground_fraction = foreground.fraction();
     s.scroll_frame_stats = duration.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
     s.scroll_final_offset = num(scroll_end.as_ref(), "final_offset");
     s.scroll_target_distance = num(scroll_end.as_ref(), "target_distance");
@@ -656,6 +664,26 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     s
 }
 
+/// Counts the occlusion polls and how many of them found the app's window in the foreground.
+#[derive(Default)]
+struct ForegroundTally {
+    polls: u32,
+    foreground: u32,
+}
+
+impl ForegroundTally {
+    fn poll(&mut self, pids: &[u32]) {
+        self.polls += 1;
+        if win::foreground_pid().is_some_and(|pid| pids.contains(&pid)) {
+            self.foreground += 1;
+        }
+    }
+
+    fn fraction(&self) -> Option<f64> {
+        (self.polls > 0).then(|| self.foreground as f64 / self.polls as f64)
+    }
+}
+
 fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64, tmp: &Path, raw_out: &Path) -> UpdateSample {
     let events = tmp.join(format!("upd-{}-r{round}.jsonl", spec.id));
     let out = tmp.join(format!("upd-{}-r{round}-out.json", spec.id));
@@ -672,6 +700,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         cpu_ms: None,
         cpu_ms_per1000_updates: None,
         frame_stats: None,
+        foreground_fraction: None,
         discarded_for_input: 0,
     };
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
@@ -687,6 +716,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     let mut end: Option<Map<String, Value>> = None;
     let mut occluded = false;
     let mut max_occ: f64 = 0.0;
+    let mut foreground = ForegroundTally::default();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.update_s + 30.0);
     while Instant::now() < deadline {
@@ -711,6 +741,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         if active && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
+            foreground.poll(&pids);
             if let Some((hwnd, _, _)) = win::main_window(&pids) {
                 max_occ = max_occ.max(win::occlusion_fraction(hwnd, &pids));
             }
@@ -737,6 +768,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     sample.updates = end.as_ref().and_then(|e| e.get("updates")).and_then(Value::as_i64).or(raw.as_ref().and_then(|r| r.get("updates")).and_then(Value::as_i64));
     sample.duration_ms = num(end.as_ref(), "duration_ms").or(num(raw.as_ref(), "duration_ms"));
     sample.frame_stats = sample.duration_ms.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
+    sample.foreground_fraction = foreground.fraction();
     sample.cpu_ms_per1000_updates = match (sample.cpu_ms, sample.updates) {
         (Some(c), Some(u)) if u > 0 => Some(c * 1000.0 / u as f64),
         _ => None,
@@ -1004,6 +1036,9 @@ struct AppSummary {
     update_p95_ms: Option<DistStats>,
     update_p99_ms: Option<DistStats>,
     update_valid_n: usize,
+    /// Lowest share of polls, over the valid samples, at which the app's window was the foreground window.
+    scroll_foreground_fraction_min: Option<f64>,
+    update_foreground_fraction_min: Option<f64>,
     mount_ms: Option<DistStats>,
     unmount_ms: Option<DistStats>,
 }
@@ -1269,6 +1304,8 @@ fn main() {
             update_p95_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p95_ms)).collect::<Vec<_>>()),
             update_p99_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p99_ms)).collect::<Vec<_>>()),
             update_valid_n: up.len(),
+            scroll_foreground_fraction_min: lf.iter().filter_map(|s| s.scroll_foreground_fraction).reduce(f64::min),
+            update_foreground_fraction_min: up.iter().filter_map(|s| s.foreground_fraction).reduce(f64::min),
             mount_ms: compute_stats(&mn.iter().flat_map(|s| s.mount_dropped_first_ms.clone()).collect::<Vec<_>>()),
             unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
         });
@@ -1327,6 +1364,8 @@ fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> 
         update_p95_ms: None,
         update_p99_ms: None,
         update_valid_n: 0,
+        scroll_foreground_fraction_min: None,
+        update_foreground_fraction_min: None,
         mount_ms: None,
         unmount_ms: None,
     }
@@ -1466,6 +1505,11 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
         } else {
             md += &format!("| `{}` | {} | {} |\n", a.display_label, fmt_dist(&a.mount_ms), fmt_dist(&a.unmount_ms));
         }
+    }
+    md += "\n## Foreground Window (recorded, not gated)\n\nLowest share, over the valid samples, of the 250 ms occlusion polls at which the foreground window belonged to the app.\n\n| App | Scroll (E) | Counter updates (F) |\n| --- | ---: | ---: |\n";
+    let pct = |v: Option<f64>| v.map(|f| format!("{:.0}%", f * 100.0)).unwrap_or("—".into());
+    for a in summaries.iter().filter(|a| !a.unsupported) {
+        md += &format!("| `{}` | {} | {} |\n", a.display_label, pct(a.scroll_foreground_fraction_min), pct(a.update_foreground_fraction_min));
     }
     md
 }
