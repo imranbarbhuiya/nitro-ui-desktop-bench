@@ -12,7 +12,7 @@ use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows_sys::Win32::Graphics::Gdi::{
-    ClientToScreen, EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_PRIMARY_DEVICE,
+    ClientToScreen, GetSysColorBrush, COLOR_DESKTOP, EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_PRIMARY_DEVICE,
     ENUM_CURRENT_SETTINGS,
 };
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
@@ -40,10 +40,13 @@ use windows_sys::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow,
-    GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
-    ShowWindow, ASFW_ANY, DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER, PBT_POWERSETTINGCHANGE,
-    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumWindows, GetClassNameW,
+    GetClientRect, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongPtrW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, PostQuitMessage, RegisterClassW,
+    SetForegroundWindow, ShowWindow, SystemParametersInfoW, TranslateMessage, ASFW_ANY,
+    DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER, MSG, PBT_POWERSETTINGCHANGE, SPI_GETWORKAREA,
+    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, WM_CLOSE, WM_DESTROY, WNDCLASSW, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_POPUP,
+    WS_VISIBLE,
 };
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -616,6 +619,80 @@ pub fn allow_any_foreground() -> bool {
 /// accepted it.
 pub fn set_foreground(window: HWND) -> bool {
     unsafe { SetForegroundWindow(window) != 0 }
+}
+
+/// The runner's backdrop window, or null.
+static BACKDROP: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(null_mut());
+
+unsafe extern "system" fn backdrop_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if message == WM_DESTROY {
+        PostQuitMessage(0);
+        return 0;
+    }
+    DefWindowProcW(window, message, wparam, lparam)
+}
+
+/// Opens a plain window over the work area, on its own thread with a message loop, and returns it. It sits behind the
+/// app under test: when an app's window closes, Windows activates the next window in the z-order, which is the
+/// backdrop rather than the desktop, so the runner stays the foreground process between samples and may pass the
+/// foreground on to the next app (`allow_any_foreground`). Without it the desktop took the foreground after an app
+/// quit, and Windows refused the runner's grant for the rest of the run.
+pub fn open_backdrop() -> Option<HWND> {
+    let (tx, rx) = std::sync::mpsc::channel::<usize>();
+    std::thread::spawn(move || unsafe {
+        let class = wide("BenchRunnerBackdrop");
+        let title = wide("Benchmark runner (closes at the end of the run)");
+        let mut wc: WNDCLASSW = zeroed();
+        wc.lpfnWndProc = Some(backdrop_proc);
+        wc.lpszClassName = class.as_ptr();
+        wc.hbrBackground = GetSysColorBrush(COLOR_DESKTOP);
+        RegisterClassW(&wc);
+        let mut area: RECT = zeroed();
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut area as *mut RECT as *mut c_void, 0);
+        let window = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_POPUP | WS_VISIBLE,
+            area.left,
+            area.top,
+            area.right - area.left,
+            area.bottom - area.top,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        let _ = tx.send(window as usize);
+        if window.is_null() {
+            return;
+        }
+        let mut msg: MSG = zeroed();
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+    let window = rx.recv().ok()? as HWND;
+    if window.is_null() {
+        return None;
+    }
+    BACKDROP.store(window, std::sync::atomic::Ordering::SeqCst);
+    Some(window)
+}
+
+/// The backdrop window from `open_backdrop`, if it is open.
+pub fn backdrop() -> Option<HWND> {
+    let window = BACKDROP.load(std::sync::atomic::Ordering::SeqCst);
+    (!window.is_null()).then_some(window)
+}
+
+/// Closes the backdrop window. Safe to call more than once.
+pub fn close_backdrop() {
+    let window = BACKDROP.swap(null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !window.is_null() {
+        unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
+    }
 }
 
 /// The console display state (`GUID_CONSOLE_DISPLAY_STATE`): 0 off, 1 on, 2 dimmed; `u32::MAX` until Windows reports it.

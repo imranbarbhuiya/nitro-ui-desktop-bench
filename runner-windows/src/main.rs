@@ -268,13 +268,34 @@ fn wait_for_idle(gate_s: f64) {
 
 static FOREGROUND_GRANT_FAILED: AtomicBool = AtomicBool::new(false);
 
+/// The process that owns the foreground window, for log messages.
+fn foreground_owner() -> String {
+    match win::foreground_pid() {
+        Some(pid) => win::all_processes()
+            .into_iter()
+            .find(|p| p.0 == pid)
+            .map(|p| format!("{} ({pid})", p.2))
+            .unwrap_or_else(|| format!("pid {pid}")),
+        None => "no window".into(),
+    }
+}
+
 /// Runs `sample` after the idle gate; reruns it (up to `max_retries` times) when input arrived while it ran.
 fn gated<T>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize) {
     let mut discarded = 0;
     loop {
         wait_for_idle(opts.idle_gate_s);
-        if opts.activate && !win::allow_any_foreground() && !FOREGROUND_GRANT_FAILED.swap(true, Ordering::SeqCst) {
-            log("  warning: Windows refused AllowSetForegroundWindow(ASFW_ANY); apps may not get the foreground");
+        if opts.activate {
+            // The backdrop is normally in front already: Windows activates it when the last app's window closes.
+            if let Some(backdrop) = win::backdrop().filter(|_| win::foreground_pid() != Some(std::process::id())) {
+                win::set_foreground(backdrop);
+            }
+            if !win::allow_any_foreground() && !FOREGROUND_GRANT_FAILED.swap(true, Ordering::SeqCst) {
+                log(&format!(
+                    "  warning: Windows refused AllowSetForegroundWindow(ASFW_ANY) while {} had the foreground; apps may not get it",
+                    foreground_owner()
+                ));
+            }
         }
         let before = win::last_input_tick();
         let result = sample();
@@ -1339,6 +1360,18 @@ fn main() {
              minimized), or pass --no-activate to run the apps in the background without the foreground gate.");
         std::process::exit(3);
     }
+    let backdrop = if opts.activate { win::open_backdrop() } else { None };
+    let backdrop_in_front = backdrop.is_some_and(win::set_foreground);
+    if opts.activate {
+        log(&format!(
+            "Backdrop window: {}",
+            match (backdrop.is_some(), backdrop_in_front) {
+                (true, true) => "open and in front".to_string(),
+                (true, false) => format!("open, but Windows kept the foreground with {}", foreground_owner()),
+                _ => "could not be created".to_string(),
+            }
+        ));
+    }
     let other_at_start = other_cpu_over(3000);
     if let Some(o) = other_at_start.as_ref().filter(|o| o.cores > MAX_OTHER_CORES) {
         log(&format!(
@@ -1415,6 +1448,8 @@ fn main() {
         "foreground": {
             "activate_apps": opts.activate,
             "runner_granted_foreground": foreground_grant,
+            "backdrop_window": backdrop.is_some(),
+            "backdrop_in_front_at_start": backdrop_in_front,
             "min_share": if opts.activate { json!(MIN_FOREGROUND_SHARE) } else { Value::Null },
         },
         "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
@@ -1623,6 +1658,7 @@ fn main() {
     let _ = fs::write(opts.out_dir.join("summary.md"), md);
     log("Wrote summary.json, summary.md and meta.json");
     let _ = fs::remove_dir_all(&tmp);
+    win::close_backdrop();
     win::restore_console();
 }
 
