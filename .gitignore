@@ -26,3 +26,7 @@ apps/electrobun/.hutch/
 apps/electrobun/.cottontail-tmp/
 runner/.build/
 !screenshots/*.png
+apps/wpf/bin/
+apps/wpf/obj/
+apps/winui/bin/
+apps/winui/obj/
