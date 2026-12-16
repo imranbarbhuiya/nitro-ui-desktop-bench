@@ -8,10 +8,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ROOT_W="$(cd "$ROOT" && (pwd -W 2>/dev/null || pwd))"
 
-# Re-run this script at below-normal priority; every process it starts inherits the priority class.
+# Re-run this script at below-normal priority; every process it starts inherits the priority class. `start /wait`
+# does not pass the exit code on, so the low-priority run writes it to a file and this one exits with it.
 if [ -z "${BENCH_LOW_PRIORITY:-}" ]; then
   export BENCH_LOW_PRIORITY=1
-  exec cmd.exe //c start '""' //b //wait //belownormal "$(cygpath -w "$(command -v bash)")" "$ROOT_W/scripts/windows/build-all.sh" "$@"
+  BENCH_BUILD_STATUS="$(mktemp)"
+  export BENCH_BUILD_STATUS
+  cmd.exe //c start '""' //b //wait //belownormal "$(cygpath -w "$(command -v bash)")" "$ROOT_W/scripts/windows/build-all.sh" "$@"
+  status="$(cat "$BENCH_BUILD_STATUS")"
+  rm -f "$BENCH_BUILD_STATUS"
+  exit "${status:-1}"
+fi
+if [ -n "${BENCH_BUILD_STATUS:-}" ]; then
+  trap 'echo $? > "$BENCH_BUILD_STATUS"' EXIT
 fi
 
 CORES="$(nproc)"
