@@ -1,0 +1,17 @@
+{
+  "app": "wpf",
+  "runIndex": 6,
+  "droppedWarmup": false,
+  "firstFrameMs": 537.1419,
+  "cgWindowMs": 514.1561,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 11,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "discardedForInput": 0
+}

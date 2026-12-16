@@ -1,0 +1,17 @@
+{
+  "app": "tauri",
+  "runIndex": 16,
+  "droppedWarmup": false,
+  "firstFrameMs": 392.8615,
+  "cgWindowMs": 301.0731,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 16,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "discardedForInput": 0
+}

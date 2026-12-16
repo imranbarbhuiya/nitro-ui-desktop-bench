@@ -1,0 +1,25 @@
+{
+  "app": "wpf",
+  "round": 2,
+  "aborted": false,
+  "abortReason": null,
+  "updates": 300,
+  "durationMs": 5016.057000003755,
+  "cpuMs": 1281.25,
+  "cpuMsPer1000Updates": 4270.833333333333,
+  "frameStats": {
+    "count": 299,
+    "p50Ms": 16.652400001883507,
+    "p95Ms": 17.130940002202987,
+    "p99Ms": 28.37846600055683,
+    "maxMs": 48.522800005972385,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 4,
+    "over15xPct": 1.3377926421404682,
+    "effectiveFps": 59.80793280454656
+  },
+  "foregroundFraction": 0.0,
+  "occluder": null,
+  "discardedForInput": 0
+}

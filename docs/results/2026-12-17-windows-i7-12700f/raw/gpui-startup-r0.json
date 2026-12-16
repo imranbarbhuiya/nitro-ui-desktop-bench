@@ -1,0 +1,17 @@
+{
+  "app": "gpui",
+  "runIndex": 0,
+  "droppedWarmup": true,
+  "firstFrameMs": 390.8431,
+  "cgWindowMs": 365.8128,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 11,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "discardedForInput": 0
+}

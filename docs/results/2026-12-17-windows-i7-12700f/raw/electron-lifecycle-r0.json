@@ -1,0 +1,148 @@
+{
+  "app": "electron",
+  "round": 0,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "occluder": null,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 4,
+    "totalPrivateWorkingSetBytes": 123707392,
+    "totalWorkingSetBytes": 357781504,
+    "totalPrivateCommitBytes": 205029376,
+    "processes": [
+      {
+        "pid": 20116,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 130031616,
+        "privateWorkingSetBytes": 69349376,
+        "privateCommitBytes": 81801216
+      },
+      {
+        "pid": 3284,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 90660864,
+        "privateWorkingSetBytes": 23719936,
+        "privateCommitBytes": 31969280
+      },
+      {
+        "pid": 9108,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 90308608,
+        "privateWorkingSetBytes": 22847488,
+        "privateCommitBytes": 78995456
+      },
+      {
+        "pid": 28100,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 46780416,
+        "privateWorkingSetBytes": 7790592,
+        "privateCommitBytes": 12263424
+      }
+    ],
+    "dwmWorkingSetBytes": 103911424
+  },
+  "memAfterScroll": {
+    "processCount": 4,
+    "totalPrivateWorkingSetBytes": 134283264,
+    "totalWorkingSetBytes": 370454528,
+    "totalPrivateCommitBytes": 217268224,
+    "processes": [
+      {
+        "pid": 20116,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 140926976,
+        "privateWorkingSetBytes": 78401536,
+        "privateCommitBytes": 89784320
+      },
+      {
+        "pid": 9108,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 92086272,
+        "privateWorkingSetBytes": 24375296,
+        "privateCommitBytes": 83292160
+      },
+      {
+        "pid": 3284,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 90697728,
+        "privateWorkingSetBytes": 23748608,
+        "privateCommitBytes": 31993856
+      },
+      {
+        "pid": 28100,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 46743552,
+        "privateWorkingSetBytes": 7757824,
+        "privateCommitBytes": 12197888
+      }
+    ],
+    "dwmWorkingSetBytes": 103673856
+  },
+  "memPostScroll": {
+    "processCount": 4,
+    "totalPrivateWorkingSetBytes": 130543616,
+    "totalWorkingSetBytes": 366166016,
+    "totalPrivateCommitBytes": 213086208,
+    "processes": [
+      {
+        "pid": 20116,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 138448896,
+        "privateWorkingSetBytes": 76001280,
+        "privateCommitBytes": 87203840
+      },
+      {
+        "pid": 9108,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 91713536,
+        "privateWorkingSetBytes": 24076288,
+        "privateCommitBytes": 82788352
+      },
+      {
+        "pid": 3284,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 89792512,
+        "privateWorkingSetBytes": 22781952,
+        "privateCommitBytes": 30994432
+      },
+      {
+        "pid": 28100,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 46211072,
+        "privateWorkingSetBytes": 7684096,
+        "privateCommitBytes": 12099584
+      }
+    ],
+    "dwmWorkingSetBytes": 103673856
+  },
+  "dwmBaselineWorkingSetBytes": 104026112,
+  "dwmDeltaAfterScrollBytes": -352256,
+  "dwmDeltaPostScrollBytes": -352256,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 265.625,
+  "scrollDurationMs": 10001.39999999851,
+  "scrollCpuMs": 1109.375,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 600,
+    "p50Ms": 16.69999999552965,
+    "p95Ms": 16.80000000447035,
+    "p99Ms": 16.90100000590086,
+    "maxMs": 17.899999998509884,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.09158717780406
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "scrollForegroundFraction": 0.0,
+  "burnMs": 0.0,
+  "discardedForInput": 0
+}

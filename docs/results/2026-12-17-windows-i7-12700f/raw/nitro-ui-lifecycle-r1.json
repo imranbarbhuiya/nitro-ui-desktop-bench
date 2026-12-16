@@ -1,0 +1,85 @@
+{
+  "app": "nitro-ui",
+  "round": 1,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "occluder": null,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 108118016,
+    "totalWorkingSetBytes": 179482624,
+    "totalPrivateCommitBytes": 164835328,
+    "processes": [
+      {
+        "pid": 4508,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 179482624,
+        "privateWorkingSetBytes": 108118016,
+        "privateCommitBytes": 164835328
+      }
+    ],
+    "dwmWorkingSetBytes": 103907328
+  },
+  "memAfterScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 109379584,
+    "totalWorkingSetBytes": 181067776,
+    "totalPrivateCommitBytes": 167514112,
+    "processes": [
+      {
+        "pid": 4508,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 181067776,
+        "privateWorkingSetBytes": 109379584,
+        "privateCommitBytes": 167514112
+      }
+    ],
+    "dwmWorkingSetBytes": 103682048
+  },
+  "memPostScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 109346816,
+    "totalWorkingSetBytes": 181047296,
+    "totalPrivateCommitBytes": 167477248,
+    "processes": [
+      {
+        "pid": 4508,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 181047296,
+        "privateWorkingSetBytes": 109346816,
+        "privateCommitBytes": 167477248
+      }
+    ],
+    "dwmWorkingSetBytes": 103677952
+  },
+  "dwmBaselineWorkingSetBytes": 104108032,
+  "dwmDeltaAfterScrollBytes": -425984,
+  "dwmDeltaPostScrollBytes": -430080,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 31.25,
+  "scrollDurationMs": 10014.617499999702,
+  "scrollCpuMs": 1406.25,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 601,
+    "p50Ms": 16.66330000013113,
+    "p95Ms": 17.13520000129938,
+    "p99Ms": 17.258900001645088,
+    "maxMs": 17.423599995672703,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.11213109237751
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "scrollForegroundFraction": 0.0,
+  "burnMs": 0.0,
+  "discardedForInput": 0
+}
