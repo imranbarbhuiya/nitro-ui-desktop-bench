@@ -401,8 +401,11 @@ struct LifecycleSample {
     unattributed_new_pids: Vec<String>,
     idle_duration_s: f64,
     idle_cpu_ms: Option<f64>,
+    /// CPU cycles over the idle window and the scroll, in millions (`QueryProcessCycleTime` over the job's processes).
+    idle_megacycles: Option<f64>,
     scroll_duration_ms: Option<f64>,
     scroll_cpu_ms: Option<f64>,
+    scroll_megacycles: Option<f64>,
     scroll_final_offset: Option<f64>,
     scroll_target_distance: Option<f64>,
     scroll_frame_stats: Option<FrameStats>,
@@ -428,6 +431,8 @@ struct UpdateSample {
     updates: Option<i64>,
     duration_ms: Option<f64>,
     cpu_ms: Option<f64>,
+    /// CPU cycles over the updates, in millions (see `LifecycleSample::idle_megacycles`).
+    megacycles: Option<f64>,
     cpu_ms_per1000_updates: Option<f64>,
     frame_stats: Option<FrameStats>,
     /// Share of the update polls at which the foreground window belonged to the app.
@@ -587,8 +592,10 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         unattributed_new_pids: vec![],
         idle_duration_s: opts.idle_s,
         idle_cpu_ms: None,
+        idle_megacycles: None,
         scroll_duration_ms: None,
         scroll_cpu_ms: None,
+        scroll_megacycles: None,
         scroll_final_offset: None,
         scroll_target_distance: None,
         scroll_frame_stats: None,
@@ -609,6 +616,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     };
     let mut seen: HashSet<String> = HashSet::new();
     let (mut idle_start, mut scroll_start) = (0.0, 0.0);
+    let (mut idle_cycles, mut scroll_cycles) = (0u64, 0u64);
+    let megacycles = |from: u64, to: u64| Some(to.saturating_sub(from) as f64 / 1e6);
     let mut measuring = false;
     let mut scroll_end: Option<Map<String, Value>> = None;
     let mut foreground = ForegroundTally::default();
@@ -639,12 +648,20 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
                 }
                 "idle_start" => {
                     idle_start = job.cpu_ms();
+                    idle_cycles = win::process_cycles(&job.pids());
                     measuring = true;
                 }
-                "idle_end" => s.idle_cpu_ms = Some(job.cpu_ms() - idle_start),
-                "scroll_start" => scroll_start = job.cpu_ms(),
+                "idle_end" => {
+                    s.idle_cpu_ms = Some(job.cpu_ms() - idle_start);
+                    s.idle_megacycles = megacycles(idle_cycles, win::process_cycles(&job.pids()));
+                }
+                "scroll_start" => {
+                    scroll_start = job.cpu_ms();
+                    scroll_cycles = win::process_cycles(&job.pids());
+                }
                 "scroll_end" => {
                     s.scroll_cpu_ms = Some(job.cpu_ms() - scroll_start);
+                    s.scroll_megacycles = megacycles(scroll_cycles, win::process_cycles(&job.pids()));
                     measuring = false;
                     if ev.get("occluded").and_then(Value::as_bool) == Some(true) {
                         s.app_reported_occluded = true;
@@ -805,6 +822,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         updates: None,
         duration_ms: None,
         cpu_ms: None,
+        megacycles: None,
         cpu_ms_per1000_updates: None,
         frame_stats: None,
         foreground_fraction: None,
@@ -821,6 +839,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     };
     let mut seen: HashSet<String> = HashSet::new();
     let mut cpu_start = 0.0;
+    let mut cycles_start = 0u64;
     let mut active = false;
     let mut end: Option<Map<String, Value>> = None;
     let mut occluded = false;
@@ -838,9 +857,11 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
             }
             if name == "update_start" {
                 cpu_start = job.cpu_ms();
+                cycles_start = win::process_cycles(&job.pids());
                 active = true;
             } else if name == "update_end" {
                 sample.cpu_ms = Some(job.cpu_ms() - cpu_start);
+                sample.megacycles = Some(win::process_cycles(&job.pids()).saturating_sub(cycles_start) as f64 / 1e6);
                 active = false;
                 occluded |= ev.get("occluded").and_then(Value::as_bool) == Some(true);
                 end = Some(ev);

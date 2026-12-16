@@ -36,6 +36,7 @@ use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDes
 use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -114,6 +115,26 @@ pub fn process_image_name(process: HANDLE) -> String {
         let full = String::from_utf16_lossy(&buffer[..length as usize]);
         full.rsplit(['\\', '/']).next().unwrap_or("").to_string()
     }
+}
+
+/// CPU cycles the processes have used so far (`QueryProcessCycleTime`), summed. Unlike the job's CPU time, which Windows
+/// charges on the scheduler tick, cycles are counted exactly, so they show whether a CPU-time difference is real work.
+pub fn process_cycles(pids: &[u32]) -> u64 {
+    let mut total = 0u64;
+    for &pid in pids {
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                continue;
+            }
+            let mut cycles = 0u64;
+            if QueryProcessCycleTime(process, &mut cycles) != 0 {
+                total += cycles;
+            }
+            CloseHandle(process);
+        }
+    }
+    total
 }
 
 pub fn process_memory(pid: u32) -> Option<ProcMem> {
