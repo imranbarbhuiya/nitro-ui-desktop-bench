@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window, IBenchView
     private readonly BenchConfig _config = BenchConfig.FromEnvironment("winui");
     private readonly List<Action> _frameWaiters = [];
     private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    private bool _frameClockRunning;
     private readonly DispatcherQueue _queue = DispatcherQueue.GetForCurrentThread();
     private ScrollViewer? _scroller;
     private ScrollViewer? _overlay;
@@ -55,7 +56,6 @@ public sealed partial class MainWindow : Window, IBenchView
     public MainWindow()
     {
         InitializeComponent();
-        CompositionTarget.Rendering += OnRendering;
         Root.Loaded += (_, _) =>
         {
             if (_started) return;
@@ -94,10 +94,19 @@ public sealed partial class MainWindow : Window, IBenchView
             if (args.RenderingTime == _lastRenderingTime) return;
             _lastRenderingTime = args.RenderingTime;
         }
-        if (_frameWaiters.Count == 0) return;
         var waiters = _frameWaiters.ToArray();
         _frameWaiters.Clear();
         foreach (var w in waiters) w();
+        // A Rendering handler makes the compositor produce a frame every vsync, so the clock runs only while a phase
+        // waits on frames (spec/WINDOWS.md); the waiters above may have asked for the next frame already.
+        if (_frameWaiters.Count == 0) StopFrameClock();
+    }
+
+    private void StopFrameClock()
+    {
+        if (!_frameClockRunning) return;
+        CompositionTarget.Rendering -= OnRendering;
+        _frameClockRunning = false;
     }
 
     private void OnMountClick(object sender, RoutedEventArgs e) => ToggleMount();
@@ -115,7 +124,13 @@ public sealed partial class MainWindow : Window, IBenchView
 
     // IBenchView
 
-    public void OnNextFrame(Action callback) => _frameWaiters.Add(callback);
+    public void OnNextFrame(Action callback)
+    {
+        _frameWaiters.Add(callback);
+        if (_frameClockRunning) return;
+        CompositionTarget.Rendering += OnRendering;
+        _frameClockRunning = true;
+    }
 
     public void After(double milliseconds, Action callback)
     {

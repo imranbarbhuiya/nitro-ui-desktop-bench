@@ -239,30 +239,13 @@ std::string firstLabelText(WinView& view) {
   return text;
 }
 
-// The frame clock: callbacks run inside the next CompositionTarget.Rendering with a new RenderingTime.
+// The frame clock: callbacks run inside the next CompositionTarget.Rendering with a new RenderingTime. A Rendering
+// handler makes the compositor produce a frame every vsync, so the handler is attached only while a callback waits
+// (spec/WINDOWS.md), like the display link the macOS apps run only during a phase that waits on frames.
 
 class FrameClock {
 public:
-  void start() {
-    _token = mux::Media::CompositionTarget::Rendering([this](auto&&, const winrt::Windows::Foundation::IInspectable& args) {
-      if (const auto rendering = args.try_as<mux::Media::RenderingEventArgs>()) {
-        const auto time = rendering.RenderingTime();
-        if (_hasTime && time == _lastTime) {
-          return;
-        }
-        _hasTime = true;
-        _lastTime = time;
-      }
-      if (_waiters.empty()) {
-        return;
-      }
-      auto waiters = std::move(_waiters);
-      _waiters.clear();
-      for (auto& waiter : waiters) {
-        waiter();
-      }
-    });
-  }
+  ~FrameClock() { stop(); }
 
   void stop() {
     if (_token.value != 0) {
@@ -273,9 +256,33 @@ public:
 
   void next(std::function<void()> callback) {
     _waiters.push_back(std::move(callback));
+    if (_token.value == 0) {
+      _token = mux::Media::CompositionTarget::Rendering(
+          [this](auto&&, const winrt::Windows::Foundation::IInspectable& args) { tick(args); });
+    }
   }
 
 private:
+  void tick(const winrt::Windows::Foundation::IInspectable& args) {
+    if (const auto rendering = args.try_as<mux::Media::RenderingEventArgs>()) {
+      const auto time = rendering.RenderingTime();
+      if (_hasTime && time == _lastTime) {
+        return;
+      }
+      _hasTime = true;
+      _lastTime = time;
+    }
+    auto waiters = std::move(_waiters);
+    _waiters.clear();
+    for (auto& waiter : waiters) {
+      waiter();
+    }
+    // The waiters above may have asked for the next frame already.
+    if (_waiters.empty()) {
+      stop();
+    }
+  }
+
   winrt::event_token _token{};
   bool _hasTime = false;
   winrt::Windows::Foundation::TimeSpan _lastTime{};
@@ -287,7 +294,6 @@ private:
 class Bench : public std::enable_shared_from_this<Bench> {
 public:
   void start() {
-    _clock.start();
     waitForRows();
   }
 
@@ -337,7 +343,7 @@ private:
     auto self = shared_from_this();
     const auto& mode = _config.mode;
     if (mode == "interactive") {
-      _clock.stop();
+      // The window stays open and nothing waits on frames.
     } else if (mode == "startup") {
       after(_config.holdMs, [self] { self->finish(); });
     } else if (mode == "screenshot") {

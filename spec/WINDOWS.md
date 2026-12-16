@@ -21,6 +21,7 @@ The Windows apps follow the same contract as the macOS apps ([`SPEC.md`](SPEC.md
 - **GPUI**: two consecutive `window.on_next_frame` callbacks after the state change, as on macOS.
 - **Mount / unmount (Metric G)**: the app waits until the overlay holds 2,000 children and the last one has been laid out (non-zero `ActualHeight` in XAML; `== 0` children on unmount), then one more presented frame.
 - **Scroll and update intervals** are the time between consecutive frame-clock callbacks, stamped inside the callback, as on macOS.
+- **The frame clock runs only while a phase waits on frames**: the first-frame wait, scroll, the counter updates and the mount/unmount waits. A `CompositionTarget.Rendering` handler makes the compositor produce a frame every vsync, so WinUI 3, WPF and NitroUI attach it when a phase asks for the next frame and detach it as soon as no callback is waiting, like the display link the macOS apps start for a phase and invalidate after it. Through the idle window (D) and the pauses between phases nothing forces frames. The web apps request `requestAnimationFrame` only inside the same phases, and GPUI asks for frames with `on_next_frame` and `refresh` only inside them.
 
 WPF renders on its own timer rather than in lock-step with the display. After a late frame its `Rendering` callbacks catch up with intervals of a few milliseconds, so WPF can report slightly more than the refresh rate in frames per second. Its `p99` and `> 1.5x refresh` columns are the numbers that matter.
 
