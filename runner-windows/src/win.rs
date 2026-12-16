@@ -39,9 +39,9 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GW_HWNDPREV,
-    GW_OWNER, PBT_POWERSETTINGCHANGE,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow,
+    GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
+    ShowWindow, ASFW_ANY, DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER, PBT_POWERSETTINGCHANGE,
     SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TRANSPARENT,
 };
 
@@ -556,6 +556,20 @@ pub fn foreground_pid() -> Option<u32> {
         GetWindowThreadProcessId(window, &mut pid);
         (pid != 0).then_some(pid)
     }
+}
+
+/// Lets any process take the foreground (`AllowSetForegroundWindow(ASFW_ANY)`), so the app the runner launches next can
+/// activate its window, and the runner can activate it. Windows only accepts this from a process that may set the
+/// foreground itself (for the runner: started from a terminal that is in front), and the grant ends at the next user
+/// input. Returns whether Windows accepted it.
+pub fn allow_any_foreground() -> bool {
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) != 0 }
+}
+
+/// Brings `window` to the foreground and activates it (`SetForegroundWindow`); no input is sent. Returns whether Windows
+/// accepted it.
+pub fn set_foreground(window: HWND) -> bool {
+    unsafe { SetForegroundWindow(window) != 0 }
 }
 
 /// The console display state (`GUID_CONSOLE_DISPLAY_STATE`): 0 off, 1 on, 2 dimmed; `u32::MAX` until Windows reports it.

@@ -21,6 +21,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use win::{Job, ProcMem};
 
@@ -64,6 +65,8 @@ struct Options {
     mount_reps: usize,
     mount_pause_ms: u64,
     allow_occluded: bool,
+    /// Bring each app's window to the foreground and abort samples where it was not (off with `--no-activate`).
+    activate: bool,
     burn_ms: f64,
     idle_gate_s: f64,
     max_retries: usize,
@@ -101,6 +104,7 @@ fn parse_options(root: &Path) -> Options {
         mount_reps: 4,
         mount_pause_ms: 250,
         allow_occluded: false,
+        activate: true,
         burn_ms: 0.0,
         idle_gate_s: 60.0,
         max_retries: 3,
@@ -146,6 +150,7 @@ fn parse_options(root: &Path) -> Options {
                 }
             }
             "--allow-occluded" => o.allow_occluded = true,
+            "--no-activate" => o.activate = false,
             other => {
                 let value = next();
                 overrides.push((other.to_string(), value));
@@ -261,11 +266,16 @@ fn wait_for_idle(gate_s: f64) {
     }
 }
 
+static FOREGROUND_GRANT_FAILED: AtomicBool = AtomicBool::new(false);
+
 /// Runs `sample` after the idle gate; reruns it (up to `max_retries` times) when input arrived while it ran.
 fn gated<T>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize) {
     let mut discarded = 0;
     loop {
         wait_for_idle(opts.idle_gate_s);
+        if opts.activate && !win::allow_any_foreground() && !FOREGROUND_GRANT_FAILED.swap(true, Ordering::SeqCst) {
+            log("  warning: Windows refused AllowSetForegroundWindow(ASFW_ANY); apps may not get the foreground");
+        }
         let before = win::last_input_tick();
         let result = sample();
         if win::last_input_tick() == before || discarded >= opts.max_retries {
@@ -399,8 +409,11 @@ struct LifecycleSample {
     scroll_blank_rows_supported: Option<bool>,
     scroll_blank_row_frames: Option<i64>,
     scroll_total_blank_slots: Option<i64>,
-    /// Share of the scroll's occlusion polls at which the foreground window belonged to the app (recorded, not gated).
-    scroll_foreground_fraction: Option<f64>,
+    /// Share of the idle and scroll polls at which the foreground window belonged to the app.
+    foreground_fraction: Option<f64>,
+    /// How the app's window reached the foreground: `app` (it activated itself), `runner` (`SetForegroundWindow`),
+    /// `failed`, or none with `--no-activate`.
+    activation: Option<String>,
     burn_ms: f64,
     discarded_for_input: usize,
 }
@@ -417,8 +430,10 @@ struct UpdateSample {
     cpu_ms: Option<f64>,
     cpu_ms_per1000_updates: Option<f64>,
     frame_stats: Option<FrameStats>,
-    /// Share of the occlusion polls at which the foreground window belonged to the app (recorded, not gated).
+    /// Share of the update polls at which the foreground window belonged to the app.
     foreground_fraction: Option<f64>,
+    /// How the app's window reached the foreground (see `LifecycleSample::activation`).
+    activation: Option<String>,
     /// The window that covered the most grid points at the poll with the highest occlusion, if any.
     occluder: Option<String>,
     discarded_for_input: usize,
@@ -436,6 +451,8 @@ struct MountSample {
     unmount_all_ms: Vec<f64>,
     mount_dropped_first_ms: Vec<f64>,
     unmount_dropped_first_ms: Vec<f64>,
+    /// How the app's window reached the foreground (see `LifecycleSample::activation`); mount is not gated on it.
+    activation: Option<String>,
     discarded_for_input: usize,
 }
 
@@ -575,7 +592,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         scroll_final_offset: None,
         scroll_target_distance: None,
         scroll_frame_stats: None,
-        scroll_foreground_fraction: None,
+        foreground_fraction: None,
+        activation: None,
         scroll_blank_rows_supported: None,
         scroll_blank_row_frames: None,
         scroll_total_blank_slots: None,
@@ -591,9 +609,10 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     };
     let mut seen: HashSet<String> = HashSet::new();
     let (mut idle_start, mut scroll_start) = (0.0, 0.0);
-    let mut in_scroll = false;
+    let mut measuring = false;
     let mut scroll_end: Option<Map<String, Value>> = None;
     let mut foreground = ForegroundTally::default();
+    let mut activator = Activator::new(opts);
     let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.warmup_s + opts.idle_s + opts.scroll_s + opts.cooldown_s + 45.0);
@@ -618,15 +637,15 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
                         .map(|(pid, _, name)| format!("{name} ({pid})"))
                         .collect();
                 }
-                "idle_start" => idle_start = job.cpu_ms(),
-                "idle_end" => s.idle_cpu_ms = Some(job.cpu_ms() - idle_start),
-                "scroll_start" => {
-                    scroll_start = job.cpu_ms();
-                    in_scroll = true;
+                "idle_start" => {
+                    idle_start = job.cpu_ms();
+                    measuring = true;
                 }
+                "idle_end" => s.idle_cpu_ms = Some(job.cpu_ms() - idle_start),
+                "scroll_start" => scroll_start = job.cpu_ms(),
                 "scroll_end" => {
                     s.scroll_cpu_ms = Some(job.cpu_ms() - scroll_start);
-                    in_scroll = false;
+                    measuring = false;
                     if ev.get("occluded").and_then(Value::as_bool) == Some(true) {
                         s.app_reported_occluded = true;
                     }
@@ -640,7 +659,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         if seen.contains("done") || seen.contains("error") {
             break;
         }
-        if in_scroll && last_poll.elapsed() >= Duration::from_millis(250) {
+        activator.step(&job.pids());
+        if measuring && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
             foreground.poll(&pids);
@@ -673,7 +693,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         .unwrap_or_default();
     let duration = num(scroll_end.as_ref(), "duration_ms").or(num(app_out.as_ref(), "duration_ms"));
     s.scroll_duration_ms = duration;
-    s.scroll_foreground_fraction = foreground.fraction();
+    s.foreground_fraction = foreground.fraction();
+    s.activation = activator.how.clone();
     s.scroll_frame_stats = duration.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
     s.scroll_final_offset = num(scroll_end.as_ref(), "final_offset");
     s.scroll_target_distance = num(scroll_end.as_ref(), "target_distance");
@@ -696,7 +717,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         log(&format!("    occluded by {}", s.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", s.max_occlusion_fraction * 100.0))
     } else {
-        None
+        not_foreground(opts, s.foreground_fraction, s.activation.as_deref())
     };
     s.aborted = s.abort_reason.is_some();
     let _ = fs::remove_file(&events);
@@ -724,6 +745,47 @@ impl ForegroundTally {
     }
 }
 
+/// Puts the app's window in the foreground once it appears, as each macOS app activates itself at launch: a user's app
+/// is in front. Windows usually lets the app activate itself (the runner granted `ASFW_ANY` before the launch); when
+/// it did not, the runner calls `SetForegroundWindow` on it. No input is sent.
+struct Activator {
+    enabled: bool,
+    how: Option<String>,
+}
+
+impl Activator {
+    fn new(opts: &Options) -> Self {
+        Activator { enabled: opts.activate, how: None }
+    }
+
+    fn step(&mut self, pids: &[u32]) {
+        if !self.enabled || self.how.is_some() {
+            return;
+        }
+        let Some((window, _, _)) = win::main_window(pids) else { return };
+        let how = if win::foreground_pid().is_some_and(|pid| pids.contains(&pid)) {
+            "app"
+        } else if win::set_foreground(window) {
+            "runner"
+        } else {
+            "failed"
+        };
+        self.how = Some(how.to_string());
+    }
+}
+
+/// Samples in which the app's window was in the foreground for less than this share of the polls are aborted.
+const MIN_FOREGROUND_SHARE: f64 = 0.9;
+
+fn not_foreground(opts: &Options, share: Option<f64>, activation: Option<&str>) -> Option<String> {
+    let share = share?;
+    if !opts.activate || share >= MIN_FOREGROUND_SHARE {
+        return None;
+    }
+    log(&format!("    the app's window was in the foreground at {:.0}% of the polls (activation: {})", share * 100.0, activation.unwrap_or("none")));
+    Some(format!("not_foreground_{:.0}pct", share * 100.0))
+}
+
 /// Whether Windows reported the display off since `before` (a `win::display_off_count()` reading), or reports it off now.
 fn display_went_off(before: u32) -> bool {
     win::display_off_count() != before || win::display_state() == Some(0)
@@ -746,6 +808,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         cpu_ms_per1000_updates: None,
         frame_stats: None,
         foreground_fraction: None,
+        activation: None,
         occluder: None,
         discarded_for_input: 0,
     };
@@ -763,6 +826,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     let mut occluded = false;
     let mut max_occ: f64 = 0.0;
     let mut foreground = ForegroundTally::default();
+    let mut activator = Activator::new(opts);
     let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.update_s + 30.0);
@@ -785,6 +849,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         if seen.contains("done") || seen.contains("error") {
             break;
         }
+        activator.step(&job.pids());
         if active && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
@@ -820,6 +885,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     sample.duration_ms = num(end.as_ref(), "duration_ms").or(num(raw.as_ref(), "duration_ms"));
     sample.frame_stats = sample.duration_ms.map(|d| compute_frame_stats(&intervals, d, refresh_ms));
     sample.foreground_fraction = foreground.fraction();
+    sample.activation = activator.how.clone();
     sample.cpu_ms_per1000_updates = match (sample.cpu_ms, sample.updates) {
         (Some(c), Some(u)) if u > 0 => Some(c * 1000.0 / u as f64),
         _ => None,
@@ -832,7 +898,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         log(&format!("    occluded by {}", sample.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", max_occ * 100.0))
     } else {
-        None
+        not_foreground(opts, sample.foreground_fraction, sample.activation.as_deref())
     };
     sample.aborted = sample.abort_reason.is_some();
     let _ = fs::remove_file(&events);
@@ -856,6 +922,7 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
         unmount_all_ms: vec![],
         mount_dropped_first_ms: vec![],
         unmount_dropped_first_ms: vec![],
+        activation: None,
         discarded_for_input: 0,
     };
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
@@ -867,11 +934,13 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     };
     let timeout = opts.mount_reps as f64 * (opts.mount_pause_ms as f64 * 2.0 / 1000.0 + 5.0) + 30.0;
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
+    let mut activator = Activator::new(opts);
     let display_off_before = win::display_off_count();
     while Instant::now() < deadline {
         if read_json_lines(&events).iter().any(|e| matches!(event_name(e), "done" | "error")) || job.exited() {
             break;
         }
+        activator.step(&job.pids());
         sleep_ms(20);
     }
     if !job.wait_all_exited(3000) {
@@ -888,6 +957,7 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     sample.mount_dropped_first_ms = drop_first(&sample.mount_all_ms);
     sample.unmount_dropped_first_ms = drop_first(&sample.unmount_all_ms);
     sample.reps = sample.mount_all_ms.len();
+    sample.activation = activator.how.clone();
     sample.abort_reason = if sample.mount_all_ms.is_empty() {
         Some("incomplete_mount".to_string())
     } else if display_went_off(display_off_before) {
@@ -1098,7 +1168,7 @@ struct AppSummary {
     update_p99_ms: Option<DistStats>,
     update_valid_n: usize,
     /// Lowest share of polls, over the valid samples, at which the app's window was the foreground window.
-    scroll_foreground_fraction_min: Option<f64>,
+    lifecycle_foreground_fraction_min: Option<f64>,
     update_foreground_fraction_min: Option<f64>,
     mount_ms: Option<DistStats>,
     unmount_ms: Option<DistStats>,
@@ -1137,6 +1207,14 @@ fn main() {
     if display_watched && display_after_wake == Some(0) {
         log("The display is off and ES_DISPLAY_REQUIRED did not turn it on. Wake it (move the mouse or press a key) and \
              start the run again; frame pacing and some apps' rendering change while the display is off.");
+        std::process::exit(3);
+    }
+    // Grant the foreground while the runner's terminal may still be in front, before minimizing it.
+    let foreground_grant = opts.activate && win::allow_any_foreground();
+    if opts.activate && !foreground_grant {
+        log("Windows refused AllowSetForegroundWindow(ASFW_ANY): the runner cannot give the apps the foreground, and \
+             every sample would be aborted as not_foreground. Start it from a terminal window that is in front (not \
+             minimized), or pass --no-activate to run the apps in the background without the foreground gate.");
         std::process::exit(3);
     }
     if win::minimize_console() {
@@ -1195,12 +1273,18 @@ fn main() {
             "state_at_end": Value::Null,
             "reported_off_during_run": Value::Null,
         },
+        "foreground": {
+            "activate_apps": opts.activate,
+            "runner_granted_foreground": foreground_grant,
+            "min_share": if opts.activate { json!(MIN_FOREGROUND_SHARE) } else { Value::Null },
+        },
         "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
         "config": {
             "startup_runs": opts.startup_runs, "rounds": opts.rounds, "warmup_s": opts.warmup_s, "idle_s": opts.idle_s,
             "scroll_s": opts.scroll_s, "scroll_speed_pt_per_s": opts.scroll_speed, "cooldown_s": opts.cooldown_s,
             "update_s": opts.update_s, "mount_reps": opts.mount_reps, "mount_pause_ms": opts.mount_pause_ms,
-            "xctrace": false, "presentmon": false, "allow_occluded": opts.allow_occluded, "burn_ms": opts.burn_ms,
+            "xctrace": false, "presentmon": false, "allow_occluded": opts.allow_occluded, "activate_apps": opts.activate,
+            "min_foreground_share": MIN_FOREGROUND_SHARE, "burn_ms": opts.burn_ms,
             "idle_gate_s": opts.idle_gate_s, "max_retries_for_input": opts.max_retries,
         },
         "preflight": pre,
@@ -1382,7 +1466,7 @@ fn main() {
             update_p95_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p95_ms)).collect::<Vec<_>>()),
             update_p99_ms: compute_stats(&up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.p99_ms)).collect::<Vec<_>>()),
             update_valid_n: up.len(),
-            scroll_foreground_fraction_min: lf.iter().filter_map(|s| s.scroll_foreground_fraction).reduce(f64::min),
+            lifecycle_foreground_fraction_min: lf.iter().filter_map(|s| s.foreground_fraction).reduce(f64::min),
             update_foreground_fraction_min: up.iter().filter_map(|s| s.foreground_fraction).reduce(f64::min),
             mount_ms: compute_stats(&mn.iter().flat_map(|s| s.mount_dropped_first_ms.clone()).collect::<Vec<_>>()),
             unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
@@ -1445,7 +1529,7 @@ fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> 
         update_p95_ms: None,
         update_p99_ms: None,
         update_valid_n: 0,
-        scroll_foreground_fraction_min: None,
+        lifecycle_foreground_fraction_min: None,
         update_foreground_fraction_min: None,
         mount_ms: None,
         unmount_ms: None,
@@ -1475,6 +1559,10 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
     md += &format!(
         "- **Display power**: `{}` at start, `{}` after the runner's wake request, `{}` at the end; reported off during the run: `{}`\n",
         s(&dp["state_at_start"]), s(&dp["state_after_wake_request"]), s(&dp["state_at_end"]), dp["reported_off_during_run"]
+    );
+    md += &format!(
+        "- **Foreground**: apps activated: `{}`, runner granted the foreground: `{}`\n",
+        meta["foreground"]["activate_apps"], meta["foreground"]["runner_granted_foreground"]
     );
     md += &format!("- **Git commit**: `{}`{}\n", s(&meta["git"]["commit"]), if meta["git"]["dirty"] == true { " (dirty)" } else { "" });
     md += &format!(
@@ -1592,10 +1680,15 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
             md += &format!("| `{}` | {} | {} |\n", a.display_label, fmt_dist(&a.mount_ms), fmt_dist(&a.unmount_ms));
         }
     }
-    md += "\n## Foreground Window (recorded, not gated)\n\nLowest share, over the valid samples, of the 250 ms occlusion polls at which the foreground window belonged to the app.\n\n| App | Scroll (E) | Counter updates (F) |\n| --- | ---: | ---: |\n";
+    let gate = if meta["config"]["activate_apps"] == true {
+        format!("gated: samples below {:.0}% were aborted", MIN_FOREGROUND_SHARE * 100.0)
+    } else {
+        "recorded, not gated: `--no-activate`".to_string()
+    };
+    md += &format!("\n## Foreground Window ({gate})\n\nLowest share, over the valid samples, of the 250 ms polls at which the foreground window belonged to the app.\n\n| App | Idle + scroll (D, E) | Counter updates (F) |\n| --- | ---: | ---: |\n");
     let pct = |v: Option<f64>| v.map(|f| format!("{:.0}%", f * 100.0)).unwrap_or("—".into());
     for a in summaries.iter().filter(|a| !a.unsupported) {
-        md += &format!("| `{}` | {} | {} |\n", a.display_label, pct(a.scroll_foreground_fraction_min), pct(a.update_foreground_fraction_min));
+        md += &format!("| `{}` | {} | {} |\n", a.display_label, pct(a.lifecycle_foreground_fraction_min), pct(a.update_foreground_fraction_min));
     }
     md
 }
