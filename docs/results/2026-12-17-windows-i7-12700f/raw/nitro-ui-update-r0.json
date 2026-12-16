@@ -1,0 +1,23 @@
+{
+  "app": "nitro-ui",
+  "round": 0,
+  "aborted": false,
+  "abortReason": null,
+  "updates": 301,
+  "durationMs": 5000.950300000608,
+  "cpuMs": 1265.625,
+  "cpuMsPer1000Updates": 4204.734219269103,
+  "frameStats": {
+    "count": 300,
+    "p50Ms": 16.674199998378754,
+    "p95Ms": 17.439570002257824,
+    "p99Ms": 17.854260997101665,
+    "maxMs": 18.639300003647804,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.188560562172235
+  },
+  "discardedForInput": 0
+}

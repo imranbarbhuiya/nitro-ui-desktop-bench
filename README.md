@@ -1,17 +1,22 @@
-# macOS Desktop Framework Benchmark
+# Desktop Framework Benchmark: macOS and Windows
 
-A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing eight desktop UI frameworks (nine reported entries, because SwiftUI is reported with **both** `List` and `LazyVStack`) rendering the exact same **100,000-row virtualized list** and **2,000-row non-virtualized mount/unmount overlay**, built in Release mode and measured by a single external Swift runner (`runner/main.swift`).
+A reproducible, apples-to-apples benchmark of desktop UI frameworks rendering the exact same **100,000-row virtualized list** and **2,000-row non-virtualized mount/unmount overlay**, built in Release mode and measured by one external runner per platform.
 
-> **Disclosure**: the maintainer of this benchmark also maintains `nitro-ui-macos` and `nitro-ui-desktop`, the NitroUI packages for macOS. To keep the comparison fair and checkable:
+- **macOS (Apple Silicon)**: eight frameworks (nine reported entries, because SwiftUI is reported with **both** `List` and `LazyVStack`), measured by a Swift runner (`runner/main.swift`).
+- **Windows (x64)**: six frameworks (WinUI 3, WPF, NitroUI, Electron, Tauri and GPUI), measured by a Rust runner (`runner-windows/`) under the same contract. [`spec/WINDOWS.md`](spec/WINDOWS.md) lists what Windows forces to differ and how each metric is measured there.
+
+> **Disclosure**: the maintainer of this benchmark also maintains `nitro-ui-macos`, `nitro-ui-windows` and `nitro-ui-desktop`, the NitroUI packages for macOS and Windows. To keep the comparison fair and checkable:
 > - Every framework follows its own official documentation for large lists, release builds and performance ([`spec/FAIRNESS.md`](spec/FAIRNESS.md)).
-> - SwiftUI is reported twice, with `List` and with `ScrollView` + `LazyVStack`, rather than picking the faster one.
-> - Electron, Tauri and Electrobun run the same compiled web bundle (`apps/web/dist`), checked by SHA-256 in every run's `meta.json`.
+> - SwiftUI is reported twice on macOS, with `List` and with `ScrollView` + `LazyVStack`, and Windows has both of Microsoft's XAML frameworks (WinUI 3 and WPF), rather than picking the faster one.
+> - Electron, Tauri and Electrobun run the same compiled web bundle (`apps/web/dist`), and Electron and Tauri run that same bundle on Windows, checked by SHA-256 in every run's `meta.json`.
 > - Raw per-sample data is published next to every summary and chart.
-> - Where NitroUI loses is listed plainly below.
+> - Where NitroUI loses is listed plainly below, for each platform.
 
 ---
 
 ## Latest Results
+
+### macOS
 
 ![Benchmark chart: 14-inch M3 MacBook Pro, nitro-ui-macos 0.0.6 and Rune](docs/results/2026-12-10-m3/chart.png)
 
@@ -19,13 +24,25 @@ A reproducible, apples-to-apples benchmark for **Apple Silicon macOS** comparing
 - **Ran on**: 14-inch MacBook Pro (`Mac15,3`), Apple M3 (8 cores), 24 GB RAM, macOS 27.2.1 (`26B131`), built-in 120 Hz display, AC power, Xcode 27.2. Strict preflight passed: thermal state nominal, screen unlocked, 1-minute load 2.53.
 - **Details**: [summary tables](docs/results/2026-12-10-m3/summary.md), [machine and toolchain metadata](docs/results/2026-12-10-m3/meta.json), [raw samples](docs/results/2026-12-10-m3/raw). The previous run, with nitro-ui-macos 0.0.4 and without Rune, is in [`docs/results/2026-12-09-m3`](docs/results/2026-12-09-m3/summary.md). Its `meta.json` lists nitro-ui-macos 0.0.2 because `spec/versions.json` was stale at the time; the app was built with 0.0.4.
 
-Numbers depend on the machine. Run `./bench` to measure on yours.
+### Windows (preview)
+
+![Benchmark chart: Intel Core i7-12700F desktop, Windows 11, nitro-ui-windows 0.0.10](docs/results/2026-12-17-windows-i7-12700f/chart.png)
+
+- **Last updated**: 2026-12-16 19:54 UTC (the folder is named for the PC's local date), full profile, benchmark commit `26bbe5a`. First Windows run, with nitro-ui-windows 0.0.10 on NitroUI 0.6.1. No sample was aborted or thrown away for keyboard or mouse input.
+- **Ran on**: Desktop PC (`MS-7D98`), Intel Core i7-12700F (12 cores, 20 threads), 16 GB RAM, NVIDIA GeForce RTX 3060, Windows 11 Pro 26H2 (build `26300.9818`), 1920 × 1080 display at 60 Hz and 100% scale, AC power, Balanced power plan, Microsoft Defender real-time protection on. The runner records these settings and changes none of them.
+- **Details**: [summary tables](docs/results/2026-12-17-windows-i7-12700f/summary.md), [machine and toolchain metadata](docs/results/2026-12-17-windows-i7-12700f/meta.json), [raw samples](docs/results/2026-12-17-windows-i7-12700f/raw). An earlier full run at `f44ded5` was discarded and is not published: the runner's own console window covered GPUI's window during its update samples, which `26bbe5a` fixes by minimizing the console for the whole run.
+- **Not measured on Windows**: React Native for Windows (it needs Visual Studio 18.6 or later with the UWP workload, which the test PC doesn't have; see [`spec/FAIRNESS.md`, W7](spec/FAIRNESS.md#w7-not-run-on-windows)), and compositor hitches: there is no PresentMon pass, because it needs administrator rights, so frame statistics come only from each app's own frame clock.
+- **Frame times are capped at 60 Hz.** The display runs at 60 Hz, so every app scrolls and updates at about 60 fps with a median frame of 16.7 ms. The frame columns mostly show that all six keep up; CPU, memory, startup and mount times are where they differ.
+
+Numbers depend on the machine. Run `./bench` on a Mac, or the Windows scripts in [`spec/WINDOWS.md`](spec/WINDOWS.md#building-and-running) on a PC, to measure on yours.
 
 ---
 
 ## Visual Parity
 
-All eight apps render the same `1100 × 700` pt light-mode window (`2200 × 1400` px @ 2× Retina) driven by an identical 32-bit seeded row generator ([`spec/SPEC.md`](spec/SPEC.md), reference script [`spec/golden.py`](spec/golden.py)). Row 0 is `Elena Meyer — Event Loop #0` / `Tagged build in #desktop · rev 1` / `23:41` in every app. Screenshots are captured in-process without Screen Recording permission:
+The screenshots below are from macOS. The Windows apps render the same window and rows in Segoe UI (Arial in the two web shells, which fall back from the bundle's Apple fonts); see [`spec/WINDOWS.md`](spec/WINDOWS.md#what-windows-changes).
+
+All eight macOS apps render the same `1100 × 700` pt light-mode window (`2200 × 1400` px @ 2× Retina) driven by an identical 32-bit seeded row generator ([`spec/SPEC.md`](spec/SPEC.md), reference script [`spec/golden.py`](spec/golden.py)). Row 0 is `Elena Meyer — Event Loop #0` / `Tagged build in #desktop · rev 1` / `23:41` in every app. Screenshots are captured in-process without Screen Recording permission:
 
 ![Side-by-side comparison of all eight frameworks](screenshots/comparison.png)
 
@@ -43,7 +60,9 @@ Individual captures:
 
 ## Where NitroUI Loses
 
-From the latest results above (9 entries, lower is better):
+### macOS
+
+From the latest macOS results above (9 entries, lower is better):
 
 1. **`xctrace` hitch ratio: 22.5 ms/s, 9th (last).** Instruments' Animation Hitches pass counted 9 hitches while scrolling, against 6 for AppKit (10.0 ms/s), GPUI (9.2 ms/s) and Rune (10.8 ms/s), and 0 to 4 for the web shells. The runner's own frame timing for NitroUI stays at a p99 of 8.37 ms with no frame over 1.5× the refresh interval.
 2. **Warm start: 395 ms, 7th.** Rune starts in 192 ms, SwiftUI `LazyVStack` in 245 ms, AppKit in 248 ms and GPUI in 262 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (474 ms) and Electrobun (569 ms).
@@ -53,9 +72,22 @@ From the latest results above (9 entries, lower is better):
 
 NitroUI has the lowest scroll CPU (1,265 ms, next is Rune at 1,886 ms), the lowest update CPU (728 ms per 1,000 counter updates, next is AppKit at 811 ms), the third-lowest idle CPU (9.7 ms, after SwiftUI `LazyVStack`'s 5.4 ms and AppKit's 8.8 ms), and holds 120 Hz while scrolling and updating (p99 8.37 ms).
 
+### Windows
+
+From the latest Windows results above (6 entries, lower is better):
+
+1. **Mounting 2,000 rows: 185.9 ms, 5th.** Tauri mounts them in 16.9 ms, Electron in 19.6 ms, GPUI in 45.2 ms and WinUI 3 in 102.9 ms. Only WPF is slower (232.3 ms). Unmounting is last: 39.3 ms, against 9.9 ms for Electron, 25.4 ms for WinUI 3 and 30.1 ms for WPF.
+2. **Idle CPU: 1,203 ms over 30 s, 5th.** Electron uses 234 ms, Tauri 406 ms, GPUI 531 ms and WPF 1,125 ms; only WinUI 3 uses more (1,344 ms). NitroUI's three rounds ranged from 844 to 1,281 ms. This run does not profile where that time goes.
+3. **Memory: 102.8 MB private working set, 4th.** GPUI uses 39.6 MB, WPF 58.2 MB and WinUI 3 72.6 MB; NitroUI carries the Hermes runtime and a JS copy of the 100,000-row dataset. It is lower than Electron (117.6 MB) and Tauri (122.4 MB), and stays flat while scrolling (104.3 MB after scroll), while WPF grows to 83.5 MB and Tauri to 143.2 MB.
+4. **Warm start: 279.9 ms, 3rd.** WinUI 3 starts in 273.6 ms and Electron in 274.0 ms. NitroUI is faster than Tauri (301.5 ms), GPUI (381.9 ms) and WPF (523.5 ms), and its window is the second to appear (171.7 ms, after Electron's 85.0 ms).
+
+NitroUI has the second-lowest scroll CPU (3,641 ms, after GPUI's 1,891 ms; Electron 4,047 ms, Tauri 4,094 ms, WPF 4,250 ms, WinUI 3 4,281 ms) and the second-lowest update CPU (4,672 ms per 1,000 counter updates, after GPUI's 2,846 ms; Electron is highest at 6,002 ms). It drew no frame over 1.5× the refresh interval while scrolling, like every app except WPF (55). Its app is 14.0 MB on disk, third after Tauri (3.2 MB, on the WebView2 Runtime that ships with Windows) and GPUI (6.4 MB), against 69.2 MB for WinUI 3, 140.4 MB for WPF and 358.0 MB for Electron. Scroll CPU varied by more than 1 s between rounds for WinUI 3 and Tauri, so their order there is not settled.
+
 ---
 
 ## Frameworks Compared
+
+### macOS
 
 Exact pinned versions live in [`spec/versions.json`](spec/versions.json) and each app's lockfile; every run also records your live host toolchain versions in `meta.json`.
 
@@ -71,7 +103,21 @@ Exact pinned versions live in [`spec/versions.json`](spec/versions.json) and eac
 | `rune` | Rune (Metal) | git `dev` `29f50f3` (pre-release) | `El::virtual_rows` | `cargo build --profile perf` (Rune's benchmark profile), native Metal backend |
 | `electrobun` | Electrobun (`WKWebView` + Bun) | `electrobun@2.0.8`, Hutch `0.31.0` | Same `apps/web/dist` bundle | `hutch electrobun build --env=stable`, unpacked from zstd self-extractor |
 
-Read the complete per-framework documentation audit, cited official URLs, and deviations in **[`spec/FAIRNESS.md`](spec/FAIRNESS.md)**.
+### Windows
+
+Pinned in the `windows` section of [`spec/versions.json`](spec/versions.json); each run's `meta.json` also records the .NET SDK, Visual Studio Build Tools, Windows SDK, WebView2 Runtime and Windows App Runtime it used.
+
+| Run ID | Framework | Pinned version | Virtualized list | Build / packaging |
+| --- | --- | --- | --- | --- |
+| `winui` | WinUI 3 | Windows App SDK `2.7.2`, .NET 10 | `ListView` (`ItemsStackPanel`) with an `x:Bind` template | `dotnet publish -c Release`, self-contained, ReadyToRun, trimmed; unpackaged on the installed Windows App Runtime |
+| `wpf` | WPF | .NET 10 | `ListBox` on a `VirtualizingStackPanel` (`Recycling`, pixel scrolling) | `dotnet publish -c Release`, self-contained, ReadyToRun (WPF does not support trimming) |
+| `nitro-ui` | NitroUI + Hermes (WinUI 3 host) | `nitro-ui-windows@0.0.10`, NitroUI `0.6.1`, React `19.3.0` | `List` + `ListDataSource` (NitroUI's own recycling list) | `nitro-ui-windows build --release` (Hermes bytecode, Static Hermes framework); unpackaged on the installed Windows App Runtime |
+| `electron` | Electron (Chromium) | `electron@45.6.1`, `@electron/packager@20.3.1` | Same `apps/web/dist` bundle as on macOS | `--platform=win32 --arch=x64 --asar`, sandbox/contextIsolation on, DevTools disabled, no application menu |
+| `tauri` | Tauri 2 (WebView2) | `tauri@2.13.0`, `wry@0.58.2` | Same `apps/web/dist` bundle | Same release profile as on macOS, on the system WebView2 Runtime (not counted in app size) |
+| `gpui` | GPUI (DirectX 11) | `gpui@0.2.2` | `uniform_list` | `cargo build --release`, with a Common Controls 6 manifest GPUI needs to start on Windows |
+| `react-native-windows` | React Native for Windows | `react-native-windows@0.85.0` | Not run | Needs Visual Studio 18.6+ with the UWP workload ([`spec/FAIRNESS.md`, W7](spec/FAIRNESS.md#w7-not-run-on-windows)) |
+
+Read the complete per-framework documentation audit, cited official URLs, and deviations for both platforms in **[`spec/FAIRNESS.md`](spec/FAIRNESS.md)**.
 
 ---
 
@@ -124,6 +170,23 @@ Useful optional flags:
 
 Every build script caps parallelism at **4 jobs** (`-j 4`, `--jobs 4`) and never touches host keyboard/mouse input (`osascript`, `cliclick`, `CGEventPost`) or audio.
 
+### Run on Windows
+
+The Windows apps build and run from Git Bash on an x64 Windows 11 PC with Visual Studio 2022 Build Tools (C++ workload, Windows 11 SDK), the .NET 10 SDK, the Windows App Runtime 2.x, the WebView2 Runtime, Rust, Bun and Node. [`spec/WINDOWS.md`](spec/WINDOWS.md#building-and-running) has the details.
+
+```bash
+# Build every Windows app into build/windows/ (below-normal priority, at most half the cores):
+bash scripts/windows/build-all.sh
+
+# Quick smoke run, then the full run (results/windows-smoke/ and results/windows-full/):
+bash scripts/windows/run.sh smoke
+bash scripts/windows/run.sh full
+```
+
+Chart a run with `python3 scripts/generate-chart.py <results dir>`. The SVG needs only Python 3; the PNG renderers are macOS tools, so the published Windows PNG was rendered on a Mac from the copied results folder.
+
+The runner waits for 60 s without keyboard or mouse input before every sample and reruns any sample during which the PC was used, so start it and leave the PC alone. It sends no input and changes no system setting.
+
 ### Outputs
 
 Each run prints an aligned summary table to stdout and writes `results/<YYYY-MM-DD>-<machine>/`:
@@ -156,6 +219,8 @@ All timestamps use `clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)` (matching `mach_
 | **F. Update CPU** | Increment `Counter: <n>` in the header once per display frame while idle; reported as total CPU and **normalized per 1,000 updates** so 60 Hz and 120 Hz frameworks compare fairly | 3 rounds × 5 s | 1 round × 2 s |
 | **G. Mount 2,000** | Click handler entry → presented frame for mounting and unmounting a `2,000`-row **non-virtualized** overlay scroll view above the list | 3 rounds × 10 reps (drop 1st) | 1 round × 4 reps (drop 1st) |
 
+On Windows the runner measures the same metrics with Windows counterparts: private working set instead of physical footprint, Job Object CPU accounting, `QueryPerformanceCounter` timestamps, and no `xctrace` or PresentMon hitch pass. [`spec/WINDOWS.md`](spec/WINDOWS.md#how-the-runner-measures) describes each one.
+
 Why **responsible PID** attribution matters: on macOS, `WKWebView` renders inside `launchd`-parented `com.apple.WebKit.{WebContent,GPU,Networking}` XPC services (`ppid = 1`). Without `responsibility_spawnattrs_setdisclaim`, naive parent-PID measurement misses those helpers and drastically undercounts memory and CPU for Tauri and Electrobun.
 
 ---
@@ -171,6 +236,8 @@ Why **responsible PID** attribution matters: on macOS, `WKWebView` renders insid
 - **Memory panel (`C`)** shows **baseline physical footprint** as a solid bar and **after-scroll peak footprint** as a faded extension bar with a vertical tick mark (labeled `↑peak` whenever the spike is `≥ 5 MB`), so transient scroll spikes stay visible.
 - **Scroll p99 panel (`E2`)** draws dashed vertical reference lines for the host display's refresh interval (e.g. `120 Hz / 8.3 ms`) and `60 Hz` (`16.7 ms`).
 - **Footer** records the exact machine model, chip, RAM, macOS version/build, display refresh rate, power source, load average, profile, git commit, UTC timestamp, and footnotes.
+
+The Windows chart uses the same panels, with the private working set in the memory panel and the whole Release folder in the size panel.
 
 To regenerate a chart from any saved results folder:
 
@@ -189,6 +256,8 @@ python3 scripts/generate-chart.py results/<YYYY-MM-DD>-<machine>
 - **Input latency is not measured.** Honest glass-to-photon or HID-to-frame latency requires external hardware or privileged host input injection (`CGEventPost`/Accessibility), so it is intentionally omitted.
 - **Single-screen synthetic list workload.** Real applications also involve networking, complex text editing, multi-window routing, media decoding, accessibility trees, and incremental mutations — none of which are exercised by a static 100,000-row list.
 - **`WindowServer` attribution.** macOS denies `proc_pid_rusage` on `_windowserver` unprivileged; `WindowServer` RSS delta is logged separately from app totals via `ps`.
+- **Windows: 60 Hz display, no hitch metric.** The published Windows run used a 60 Hz display, so frame-time columns show every app capped at about 60 fps. There is no compositor hitch pass on Windows (PresentMon needs administrator rights). Windows CPU times are counted on the 15.6 ms scheduler tick, so short windows are coarse.
+- **Windows: not every framework.** React Native for Windows was not built (see [`spec/FAIRNESS.md`, W7](spec/FAIRNESS.md#w7-not-run-on-windows)); Electrobun and Rune were not attempted on Windows; AppKit and SwiftUI are macOS-only.
 
 ---
 
@@ -225,11 +294,17 @@ apps/
   gpui/               GPUI 0.2.2 Metal app (uniform_list, default precompiled shaders)
   rune/               Rune (git dev 29f50f3) Metal app (virtual_rows, perf profile)
   electrobun/         Electrobun 2.0.8 app embedding apps/web/dist (native WKWebView)
-runner/               External Swift benchmark runner
+  winui/              WinUI 3 app (Windows)
+  wpf/                WPF app (Windows)
+  dotnet-shared/      Data generator, events and mode driver shared by the WinUI 3 and WPF apps
+  nitro-ui-windows/   NitroUI 0.6.1 + nitro-ui-windows@0.0.10 app with its C++ harness (Windows)
+runner/               External Swift benchmark runner (macOS)
+runner-windows/       External Rust benchmark runner (Windows)
 scripts/              build-all.sh, run-smoke.sh, run-full.sh, capture-screenshots.sh, generate-chart.py, svg-to-png.swift
-spec/                 SPEC.md, FAIRNESS.md, versions.json, golden.py
-screenshots/          In-process 2x PNG captures + comparison.png
+scripts/windows/      build-all.sh and run.sh for the Windows apps and runner
+spec/                 SPEC.md, WINDOWS.md, FAIRNESS.md, versions.json, golden.py
+screenshots/          In-process 2x PNG captures + comparison.png (macOS)
 results/              Run output (gitignored): raw JSON, summary.md, chart.svg/png per run
-docs/results/         The published run shown above
+docs/results/         The published runs shown above
 .github/workflows/    bench.yml (CI VM build & quick smoke check)
 ```

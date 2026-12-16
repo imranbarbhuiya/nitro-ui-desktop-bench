@@ -1,0 +1,17 @@
+{
+  "app": "nitro-ui",
+  "runIndex": 6,
+  "droppedWarmup": false,
+  "firstFrameMs": 279.3017,
+  "cgWindowMs": 171.7554,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 12,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "discardedForInput": 0
+}

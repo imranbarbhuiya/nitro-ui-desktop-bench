@@ -1,0 +1,17 @@
+{
+  "app": "winui",
+  "runIndex": 12,
+  "droppedWarmup": false,
+  "firstFrameMs": 273.5737,
+  "cgWindowMs": 189.9675,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 12,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "discardedForInput": 0
+}

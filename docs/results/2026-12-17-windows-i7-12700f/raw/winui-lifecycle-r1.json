@@ -1,0 +1,83 @@
+{
+  "app": "winui",
+  "round": 1,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 76152832,
+    "totalWorkingSetBytes": 159633408,
+    "totalPrivateCommitBytes": 137572352,
+    "processes": [
+      {
+        "pid": 25744,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 159633408,
+        "privateWorkingSetBytes": 76152832,
+        "privateCommitBytes": 137572352
+      }
+    ],
+    "dwmWorkingSetBytes": 102555648
+  },
+  "memAfterScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 80691200,
+    "totalWorkingSetBytes": 165371904,
+    "totalPrivateCommitBytes": 141041664,
+    "processes": [
+      {
+        "pid": 25744,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 165371904,
+        "privateWorkingSetBytes": 80691200,
+        "privateCommitBytes": 141041664
+      }
+    ],
+    "dwmWorkingSetBytes": 102330368
+  },
+  "memPostScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 81231872,
+    "totalWorkingSetBytes": 166076416,
+    "totalPrivateCommitBytes": 141139968,
+    "processes": [
+      {
+        "pid": 25744,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 166076416,
+        "privateWorkingSetBytes": 81231872,
+        "privateCommitBytes": 141139968
+      }
+    ],
+    "dwmWorkingSetBytes": 102318080
+  },
+  "dwmBaselineWorkingSetBytes": 102621184,
+  "dwmDeltaAfterScrollBytes": -290816,
+  "dwmDeltaPostScrollBytes": -303104,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 1343.75,
+  "scrollDurationMs": 10009.465200006962,
+  "scrollCpuMs": 4281.25,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 601,
+    "p50Ms": 16.687600001692772,
+    "p95Ms": 17.059399999678135,
+    "p99Ms": 17.392300002276897,
+    "maxMs": 18.636599995195866,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.143073378144244
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "burnMs": 0.0,
+  "discardedForInput": 0
+}
