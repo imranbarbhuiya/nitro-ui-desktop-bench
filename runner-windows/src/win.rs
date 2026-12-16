@@ -10,7 +10,7 @@ use std::ptr::{null, null_mut};
 
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::*;
-use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows_sys::Win32::Graphics::Gdi::{
     ClientToScreen, EnumDisplayDevicesW, EnumDisplaySettingsW, DEVMODEW, DISPLAY_DEVICEW, DISPLAY_DEVICE_PRIMARY_DEVICE,
     ENUM_CURRENT_SETTINGS,
@@ -37,9 +37,9 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow, GetWindowRect,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, WindowFromPoint, GA_ROOT, GW_OWNER,
-    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    EnumWindows, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER,
+    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TRANSPARENT,
 };
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -377,8 +377,7 @@ unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if !search.pids.contains(&pid) || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
         return 1;
     }
-    let mut cloaked = 0u32;
-    if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as *mut c_void, 4) == 0 && cloaked != 0 {
+    if is_cloaked(hwnd) {
         return 1;
     }
     let mut rect: RECT = zeroed();
@@ -405,8 +404,20 @@ pub fn main_window(pids: &[u32]) -> Option<(HWND, i32, i32)> {
     }
 }
 
-/// The share of the window's client area (sampled on a 24 x 16 grid) where another process's window is on top, and,
-/// when there is one, a description of the window that covers the most grid points (class, title, process, rect).
+/// Whether `window` is cloaked by DWM (on another virtual desktop, or a suspended or hidden UWP window).
+unsafe fn is_cloaked(window: HWND) -> bool {
+    let mut cloaked = 0u32;
+    DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as *mut c_void, 4) == 0 && cloaked != 0
+}
+
+/// The share of the window's client area (sampled on a 24 x 16 grid) that another process's window covers, and, when
+/// there is one, a description of the window that covers the most grid points (class, title, process, rect).
+///
+/// It walks the z-order above the window and intersects rectangles, rather than asking `WindowFromPoint`, which hit
+/// tests: during busy update samples it skipped the app's window and returned the desktop (`Progman`, below every
+/// window) for part of the grid, as if the desktop were in front. Windows above the app count when they are
+/// visible, not minimized, not cloaked and not click-through overlays (layered and transparent to input, like
+/// screen-recording or GPU overlays); their visible bounds come from DWM, without the invisible resize borders.
 pub fn occlusion(hwnd: HWND, pids: &[u32]) -> (f64, Option<String>) {
     unsafe {
         let mut rect: RECT = zeroed();
@@ -417,43 +428,58 @@ pub fn occlusion(hwnd: HWND, pids: &[u32]) -> (f64, Option<String>) {
         if w <= 0 || h <= 0 {
             return (1.0, None);
         }
-        let (mut covered, mut total) = (0, 0);
-        let mut occluders: Vec<(HWND, u32, u32)> = Vec::new();
+        let mut above: Vec<(HWND, u32, RECT)> = Vec::new();
+        let mut window = GetWindow(hwnd, GW_HWNDPREV);
+        while !window.is_null() {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(window, &mut pid);
+            let ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+            let click_through = ex_style & WS_EX_LAYERED != 0 && ex_style & WS_EX_TRANSPARENT != 0;
+            if !pids.contains(&pid)
+                && IsWindowVisible(window) != 0
+                && IsIconic(window) == 0
+                && !click_through
+                && !is_cloaked(window)
+            {
+                let mut bounds: RECT = zeroed();
+                let size = size_of::<RECT>() as u32;
+                let attribute = DWMWA_EXTENDED_FRAME_BOUNDS as u32;
+                if DwmGetWindowAttribute(window, attribute, &mut bounds as *mut _ as *mut c_void, size) == 0
+                    && bounds.right > bounds.left
+                    && bounds.bottom > bounds.top
+                {
+                    above.push((window, pid, bounds));
+                }
+            }
+            window = GetWindow(window, GW_HWNDPREV);
+        }
+        let (mut covered, mut total) = (0u32, 0u32);
+        let mut points = vec![0u32; above.len()];
         for gy in 0..16 {
             for gx in 0..24 {
-                let point = POINT { x: origin.x + (w * (2 * gx + 1)) / 48, y: origin.y + (h * (2 * gy + 1)) / 32 };
-                let top = GetAncestor(WindowFromPoint(point), GA_ROOT);
-                let mut pid = 0u32;
-                if !top.is_null() {
-                    GetWindowThreadProcessId(top, &mut pid);
-                }
+                let (x, y) = (origin.x + (w * (2 * gx + 1)) / 48, origin.y + (h * (2 * gy + 1)) / 32);
                 total += 1;
-                if !pids.contains(&pid) {
+                // `above` runs from the window just above the app to the top of the z-order: the last match is on top.
+                let hit = above.iter().rposition(|(_, _, b)| x >= b.left && x < b.right && y >= b.top && y < b.bottom);
+                if let Some(index) = hit {
                     covered += 1;
-                    match occluders.iter_mut().find(|(window, _, _)| *window == top) {
-                        Some(entry) => entry.2 += 1,
-                        None => occluders.push((top, pid, 1)),
-                    }
+                    points[index] += 1;
                 }
             }
         }
-        let description = occluders
-            .iter()
-            .max_by_key(|(_, _, points)| *points)
-            .map(|&(window, pid, points)| describe_window(window, pid, points, total));
+        let description = (0..above.len()).filter(|&i| points[i] > 0).max_by_key(|&i| points[i]).map(|i| {
+            let (window, pid, bounds) = above[i];
+            describe_window(window, pid, bounds, points[i], total)
+        });
         (covered as f64 / total as f64, description)
     }
 }
 
-unsafe fn describe_window(window: HWND, pid: u32, points: u32, total: u32) -> String {
+unsafe fn describe_window(window: HWND, pid: u32, bounds: RECT, points: u32, total: u32) -> String {
     let mut class = [0u16; 256];
     let mut title = [0u16; 256];
-    let mut rect: RECT = zeroed();
-    if !window.is_null() {
-        GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
-        GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
-        GetWindowRect(window, &mut rect);
-    }
+    GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
+    GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32);
     let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
     let image = if process.is_null() {
         String::new()
@@ -466,10 +492,10 @@ unsafe fn describe_window(window: HWND, pid: u32, points: u32, total: u32) -> St
         "{points}/{total} points: class '{}', title '{}', pid {pid} ({image}), rect ({}, {}, {}, {})",
         from_wide(&class),
         from_wide(&title),
-        rect.left,
-        rect.top,
-        rect.right,
-        rect.bottom
+        bounds.left,
+        bounds.top,
+        bounds.right,
+        bounds.bottom
     )
 }
 
