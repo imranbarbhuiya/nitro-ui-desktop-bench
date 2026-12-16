@@ -6,7 +6,7 @@ The Windows apps follow the same contract as the macOS apps ([`SPEC.md`](SPEC.md
 
 | Area | macOS | Windows |
 | --- | --- | --- |
-| Units | points at 2x backing scale | device-independent pixels (DIPs); the machine's display scale is recorded in `meta.json` and never changed. At 100% scale, 1 DIP = 1 px, so the `1100 × 700` window is `1100 × 700` px. |
+| Units | points at 2x backing scale | device-independent pixels (DIPs); the machine's display scale is recorded in `meta.json` and never changed. The runner is per-monitor (v2) DPI aware, so it reads the real scale and window sizes in physical pixels (`runner_dpi_awareness` in `meta.json`). At 100% scale, 1 DIP = 1 px, so the `1100 × 700` window is `1100 × 700` px. |
 | Refresh rate | 120 Hz ProMotion (60 Hz WebKit cap) | whatever the attached display runs at; recorded in `meta.json`. The frame threshold is still `1.5 ×` the refresh interval. |
 | Fonts | SF Pro (system font) | the platform default: Segoe UI Variable / Segoe UI for WinUI 3, WPF and NitroUI. The shared web bundle asks for `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif`; none of these exist on Windows, so Chromium (Electron) and WebView2 (Tauri) fall back to their default sans-serif (Arial). The bundle is not changed for Windows, so its SHA-256 matches the macOS run. |
 | Theme | forced light (Aqua) | each app forces light (WinUI `RequestedTheme="Light"`; WPF's default Aero2 theme is light; NitroUI and the web bundle set every color explicitly; CSS `color-scheme: light`). The system theme is not changed. |

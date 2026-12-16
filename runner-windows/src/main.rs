@@ -1018,6 +1018,7 @@ fn med(d: &Option<DistStats>, digits: usize, unit: &str) -> String {
 }
 
 fn main() {
+    let dpi_aware = win::set_dpi_aware();
     let root = repo_root();
     let opts = parse_options(&root);
     let raw_dir = opts.out_dir.join("raw");
@@ -1070,6 +1071,7 @@ fn main() {
         "unsupported_apps": opts.unsupported,
         "web_bundle_sha256": web_dist_hashes(&root),
         "machine": machine,
+        "runner_dpi_awareness": if dpi_aware { "per_monitor_v2" } else { "unaware (display_scale reads 1.0)" },
         "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
         "config": {
             "startup_runs": opts.startup_runs, "rounds": opts.rounds, "warmup_s": opts.warmup_s, "idle_s": opts.idle_s,

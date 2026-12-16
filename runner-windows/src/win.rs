@@ -34,7 +34,7 @@ use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP};
 use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::*;
-use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetAncestor, GetClientRect, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow,
@@ -469,6 +469,13 @@ pub fn last_input_tick() -> u32 {
         GetLastInputInfo(&mut info);
         info.dwTime
     }
+}
+
+/// Makes the runner per-monitor (v2) DPI aware. Windows scales every size and position it reports to a DPI-unaware
+/// process to 96 DPI, so without this `display().scale` always reads 1.0 and window sizes are in scaled pixels.
+/// Called first thing, before any window or DPI query; returns false if it could not be set.
+pub fn set_dpi_aware() -> bool {
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0 }
 }
 
 /// Keeps the display on and the PC awake while the runner runs (a per-thread request, like a video player's; it ends
