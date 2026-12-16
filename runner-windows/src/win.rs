@@ -344,14 +344,28 @@ unsafe extern "system" {
     fn NtQuerySystemInformation(class: u32, info: *mut c_void, length: u32, return_length: *mut u32) -> i32;
 }
 
-/// The working set of dwm.exe (the compositor). A standard user cannot open dwm.exe, so this reads the
-/// system process list (SystemProcessInformation, the source Task Manager and tasklist use) instead.
-pub fn dwm_working_set() -> Option<u64> {
+/// One entry of the system process list.
+pub struct SystemProcess {
+    pub pid: u32,
+    pub name: String,
+    /// User plus kernel time so far, in milliseconds.
+    pub cpu_ms: f64,
+    pub working_set_bytes: u64,
+}
+
+/// Every process on the machine with its CPU time and working set, from the system process list
+/// (`NtQuerySystemInformation(SystemProcessInformation)`, the source Task Manager and tasklist use). Unlike
+/// `OpenProcess`, it also covers processes a standard user cannot open, such as dwm.exe.
+pub fn system_processes() -> Vec<SystemProcess> {
     const SYSTEM_PROCESS_INFORMATION: u32 = 5;
     // x64 SYSTEM_PROCESS_INFORMATION offsets.
+    const USER_TIME: usize = 0x28;
+    const KERNEL_TIME: usize = 0x30;
     const NAME_LENGTH: usize = 0x38;
     const NAME_BUFFER: usize = 0x40;
+    const PID: usize = 0x50;
     const WORKING_SET: usize = 0x90;
+    let mut out = Vec::new();
     let mut buffer: Vec<u64> = vec![0; 1 << 17];
     unsafe {
         loop {
@@ -363,7 +377,7 @@ pub fn dwm_working_set() -> Option<u64> {
             }
             // STATUS_INFO_LENGTH_MISMATCH: grow and retry.
             if status as u32 != 0xC000_0004 || buffer.len() > (1 << 24) {
-                return None;
+                return out;
             }
             buffer = vec![0; (needed as usize / 8 + 4096).max(buffer.len() * 2)];
         }
@@ -373,19 +387,30 @@ pub fn dwm_working_set() -> Option<u64> {
             let entry = base.add(offset);
             let name_len = (entry.add(NAME_LENGTH) as *const u16).read_unaligned() as usize / 2;
             let name_ptr = (entry.add(NAME_BUFFER) as *const *const u16).read_unaligned();
-            if !name_ptr.is_null() && name_len > 0 {
-                let name = String::from_utf16_lossy(std::slice::from_raw_parts(name_ptr, name_len));
-                if name.eq_ignore_ascii_case("dwm.exe") {
-                    return Some((entry.add(WORKING_SET) as *const usize).read_unaligned() as u64);
-                }
-            }
+            let name = if !name_ptr.is_null() && name_len > 0 {
+                String::from_utf16_lossy(std::slice::from_raw_parts(name_ptr, name_len))
+            } else {
+                String::new()
+            };
+            let ticks = |at: usize| (entry.add(at) as *const i64).read_unaligned() as f64;
+            out.push(SystemProcess {
+                pid: (entry.add(PID) as *const usize).read_unaligned() as u32,
+                name,
+                cpu_ms: (ticks(USER_TIME) + ticks(KERNEL_TIME)) / 10_000.0,
+                working_set_bytes: (entry.add(WORKING_SET) as *const usize).read_unaligned() as u64,
+            });
             let next = (entry as *const u32).read_unaligned() as usize;
             if next == 0 {
-                return None;
+                return out;
             }
             offset += next;
         }
     }
+}
+
+/// The working set of dwm.exe (the compositor), which a standard user cannot open.
+pub fn dwm_working_set() -> Option<u64> {
+    system_processes().into_iter().find(|p| p.name.eq_ignore_ascii_case("dwm.exe")).map(|p| p.working_set_bytes)
 }
 
 struct WindowSearch<'a> {
