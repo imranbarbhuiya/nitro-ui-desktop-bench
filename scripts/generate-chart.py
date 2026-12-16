@@ -34,6 +34,7 @@ FRIENDLY_NAMES = {
     "electrobun": "Electrobun",
     "winui": "WinUI 3",
     "wpf": "WPF",
+    "react-native-windows": "React Native Windows",
 }
 
 
@@ -116,6 +117,8 @@ def build_svg(
     git_info = meta.get("git", {})
     windows = meta.get("platform") == "windows"
     platform_name = "Windows" if windows else "macOS"
+    # Windows apps scroll in device-independent pixels (spec/WINDOWS.md), macOS apps in points.
+    dist_unit = "DIP" if windows else "pt"
 
     display_fps = int(round(float(machine.get("display_max_fps", 60) or 60)))
     refresh_ms = float(machine.get("refresh_interval_ms", 1000.0 / max(1, display_fps)))
@@ -133,6 +136,8 @@ def build_svg(
         banner_kind = "smoke"
     else:
         banner_kind = "label" if banner else None
+    # On macOS only CI VMs mark apps unsupported; a hardware run says the app was not run.
+    unsupported_text = "unsupported in CI VM" if banner_kind == "ci" or not windows else "not run (see footer)"
     if not banner and profile != "full":
         banner = (
             f"QUICK / SMOKE RUN ({profile}) — short sample durations; "
@@ -234,7 +239,7 @@ def build_svg(
         {
             "key": "scroll_cpu",
             "title": "E. Scroll CPU",
-            "subtitle": f"{scroll_dist:,} pt @ {scroll_speed:,} pt/s ({scroll_s:g} s) · lower is better",
+            "subtitle": f"{scroll_dist:,} {dist_unit} @ {scroll_speed:,} {dist_unit}/s ({scroll_s:g} s) · lower is better",
             "ext": scroll_cpu_ext,
             "fmt": lambda v, p, tag: f"{v:.0f} ms{tag}" if v >= 100 else f"{v:.1f} ms{tag}",
             "unit": "ms",
@@ -319,6 +324,11 @@ def build_svg(
         footnotes.append(
             "Unsupported apps are shown at the bottom of each panel and excluded from best-value highlighting."
         )
+        if windows and banner_kind != "ci":
+            for e in summaries:
+                reason = e.get("unsupportedReason")
+                if e.get("unsupported") and reason:
+                    footnotes.append(f"{label_for(e, meta)}: {reason}.")
     footnotes.append(
         "Lower is better in every panel. Bars are sorted lowest-to-highest per panel. NitroUI is highlighted for visual tracking across panels."
     )
@@ -552,7 +562,7 @@ def build_svg(
                 )
                 parts.append(
                     f'<text x="{plot_x + 8}" y="{mid_y - 0.5:.1f}" '
-                    f'font-family=\'{FONT_MONO}\' font-size="9.6" fill="{c_muted}">unsupported in CI VM</text>'
+                    f'font-family=\'{FONT_MONO}\' font-size="9.6" fill="{c_muted}">{unsupported_text}</text>'
                 )
                 continue
 
