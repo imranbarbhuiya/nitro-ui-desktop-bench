@@ -27,18 +27,21 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 use windows_sys::Win32::System::JobObjects::*;
 use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows_sys::Win32::System::Power::{
-    GetSystemPowerStatus, SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SYSTEM_POWER_STATUS,
+    GetSystemPowerStatus, PowerSettingRegisterNotification, SetThreadExecutionState, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, POWERBROADCAST_SETTING, SYSTEM_POWER_STATUS,
 };
 use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
 use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP};
 use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows_sys::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, GWL_EXSTYLE, GW_HWNDPREV, GW_OWNER,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow, DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GW_HWNDPREV,
+    GW_OWNER, PBT_POWERSETTINGCHANGE,
     SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, WS_EX_LAYERED, WS_EX_TRANSPARENT,
 };
 
@@ -553,6 +556,51 @@ pub fn foreground_pid() -> Option<u32> {
         GetWindowThreadProcessId(window, &mut pid);
         (pid != 0).then_some(pid)
     }
+}
+
+/// The console display state (`GUID_CONSOLE_DISPLAY_STATE`): 0 off, 1 on, 2 dimmed; `u32::MAX` until Windows reports it.
+static DISPLAY_STATE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+/// How many times Windows reported the display off since the runner started.
+static DISPLAY_OFF_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+unsafe extern "system" fn display_state_changed(_context: *const c_void, kind: u32, setting: *const c_void) -> u32 {
+    if kind == PBT_POWERSETTINGCHANGE && !setting.is_null() {
+        let setting = &*(setting as *const POWERBROADCAST_SETTING);
+        if setting.DataLength >= 4 {
+            let state = std::ptr::read_unaligned(setting.Data.as_ptr() as *const u32);
+            DISPLAY_STATE.store(state, std::sync::atomic::Ordering::SeqCst);
+            if state == 0 {
+                DISPLAY_OFF_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    }
+    0
+}
+
+/// Subscribes to display power changes (`PowerSettingRegisterNotification` with a callback, so no window is needed).
+/// Windows reports the current state right away and every change after it. Returns whether the subscription worked.
+pub fn watch_display_state() -> bool {
+    unsafe {
+        let parameters = Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+            Callback: Some(display_state_changed),
+            Context: null_mut(),
+        }));
+        let mut handle: *mut c_void = null_mut();
+        let recipient = parameters as *mut DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS as HANDLE;
+        PowerSettingRegisterNotification(&GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_CALLBACK, recipient, &mut handle) == 0
+    }
+}
+
+/// The last display state Windows reported (0 off, 1 on, 2 dimmed), if it reported one.
+pub fn display_state() -> Option<u32> {
+    let state = DISPLAY_STATE.load(std::sync::atomic::Ordering::SeqCst);
+    (state != u32::MAX).then_some(state)
+}
+
+/// How many times the display was reported off since the runner started; compare two readings to see whether it went
+/// off in between.
+pub fn display_off_count() -> u32 {
+    DISPLAY_OFF_COUNT.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Milliseconds since the last keyboard or mouse input in this session.

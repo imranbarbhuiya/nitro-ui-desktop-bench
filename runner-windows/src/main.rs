@@ -222,6 +222,25 @@ fn sleep_ms(ms: u64) {
 
 // MARK: - Idle gate
 
+/// Waits up to `timeout_ms` for Windows to report the display on or dimmed; returns the last state it reported.
+fn wait_for_display_on(timeout_ms: u64) -> Option<u32> {
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    while win::display_state() == Some(0) && Instant::now() < deadline {
+        sleep_ms(100);
+    }
+    win::display_state()
+}
+
+fn display_state_name(state: Option<u32>) -> Value {
+    match state {
+        Some(0) => "off".into(),
+        Some(1) => "on".into(),
+        Some(2) => "dimmed".into(),
+        Some(other) => format!("unknown ({other})").into(),
+        None => Value::Null,
+    }
+}
+
 /// Waits until nobody has touched the keyboard or mouse for `gate_s` seconds and the input desktop is available.
 fn wait_for_idle(gate_s: f64) {
     let gate_ms = (gate_s * 1000.0) as u64;
@@ -467,6 +486,7 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
         Ok(j) => j,
         Err(e) => return aborted(&format!("spawn_failed: {e}")),
     };
+    let display_off_before = win::display_off_count();
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut window_ns: Option<u64> = None;
     let mut window_px = None;
@@ -498,6 +518,13 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
     drop(job);
     let _ = fs::remove_file(&events);
     let ff_ms = first.as_ref().and_then(|e| e.get("ts_ns")).and_then(Value::as_u64).filter(|&t| t >= spawn_ns).map(|t| (t - spawn_ns) as f64 / 1e6);
+    let abort_reason = if ff_ms.is_none() {
+        Some("missing_first_frame_timeout".to_string())
+    } else if display_went_off(display_off_before) {
+        Some("display_off".to_string())
+    } else {
+        None
+    };
     StartupSample {
         app: spec.id.into(),
         run_index,
@@ -508,8 +535,8 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
         visible_rows: first.as_ref().and_then(|e| e.get("visible_rows")).and_then(Value::as_i64),
         row_count: first.as_ref().and_then(|e| e.get("row_count")).and_then(Value::as_i64),
         row0_title: first.as_ref().and_then(|e| e.get("row0_title")).and_then(Value::as_str).map(String::from),
-        aborted: ff_ms.is_none(),
-        abort_reason: ff_ms.is_none().then(|| "missing_first_frame_timeout".to_string()),
+        aborted: abort_reason.is_some(),
+        abort_reason,
         discarded_for_input: 0,
     }
 }
@@ -567,6 +594,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     let mut in_scroll = false;
     let mut scroll_end: Option<Map<String, Value>> = None;
     let mut foreground = ForegroundTally::default();
+    let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.warmup_s + opts.idle_s + opts.scroll_s + opts.cooldown_s + 45.0);
     while Instant::now() < deadline {
@@ -662,6 +690,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         Some("app_error".into())
     } else if !seen.contains("scroll_end") {
         Some("incomplete_lifecycle".into())
+    } else if display_went_off(display_off_before) {
+        Some("display_off".into())
     } else if !opts.allow_occluded && (s.app_reported_occluded || s.max_occlusion_fraction > 0.25) {
         log(&format!("    occluded by {}", s.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", s.max_occlusion_fraction * 100.0))
@@ -692,6 +722,11 @@ impl ForegroundTally {
     fn fraction(&self) -> Option<f64> {
         (self.polls > 0).then(|| self.foreground as f64 / self.polls as f64)
     }
+}
+
+/// Whether Windows reported the display off since `before` (a `win::display_off_count()` reading), or reports it off now.
+fn display_went_off(before: u32) -> bool {
+    win::display_off_count() != before || win::display_state() == Some(0)
 }
 
 fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64, tmp: &Path, raw_out: &Path) -> UpdateSample {
@@ -728,6 +763,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     let mut occluded = false;
     let mut max_occ: f64 = 0.0;
     let mut foreground = ForegroundTally::default();
+    let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.update_s + 30.0);
     while Instant::now() < deadline {
@@ -790,6 +826,8 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     };
     sample.abort_reason = if sample.updates.is_none() {
         Some("incomplete_update".into())
+    } else if display_went_off(display_off_before) {
+        Some("display_off".into())
     } else if !opts.allow_occluded && (occluded || max_occ > 0.25) {
         log(&format!("    occluded by {}", sample.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", max_occ * 100.0))
@@ -829,6 +867,7 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     };
     let timeout = opts.mount_reps as f64 * (opts.mount_pause_ms as f64 * 2.0 / 1000.0 + 5.0) + 30.0;
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
+    let display_off_before = win::display_off_count();
     while Instant::now() < deadline {
         if read_json_lines(&events).iter().any(|e| matches!(event_name(e), "done" | "error")) || job.exited() {
             break;
@@ -849,7 +888,13 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     sample.mount_dropped_first_ms = drop_first(&sample.mount_all_ms);
     sample.unmount_dropped_first_ms = drop_first(&sample.unmount_all_ms);
     sample.reps = sample.mount_all_ms.len();
-    sample.abort_reason = sample.mount_all_ms.is_empty().then(|| "incomplete_mount".to_string());
+    sample.abort_reason = if sample.mount_all_ms.is_empty() {
+        Some("incomplete_mount".to_string())
+    } else if display_went_off(display_off_before) {
+        Some("display_off".to_string())
+    } else {
+        None
+    };
     sample.aborted = sample.abort_reason.is_some();
     let _ = fs::remove_file(&events);
     let _ = fs::remove_file(&out);
@@ -1083,7 +1128,17 @@ fn main() {
     *LOG.lock().unwrap() = fs::File::create(raw_dir.join("runner.log")).ok();
     let tmp = std::env::temp_dir().join(format!("bench-runner-windows-{}", std::process::id()));
     let _ = fs::create_dir_all(&tmp);
+    let display_watched = win::watch_display_state();
+    // Windows reports the current display state right after the subscription.
+    sleep_ms(500);
+    let display_at_start = win::display_state();
     win::keep_display_awake();
+    let display_after_wake = wait_for_display_on(5000);
+    if display_watched && display_after_wake == Some(0) {
+        log("The display is off and ES_DISPLAY_REQUIRED did not turn it on. Wake it (move the mouse or press a key) and \
+             start the run again; frame pacing and some apps' rendering change while the display is off.");
+        std::process::exit(3);
+    }
     if win::minimize_console() {
         let default_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -1133,6 +1188,13 @@ fn main() {
         "web_bundle_sha256": web_dist_hashes(&root),
         "machine": machine,
         "runner_dpi_awareness": if dpi_aware { "per_monitor_v2" } else { "unaware (display_scale reads 1.0)" },
+        "display_power": {
+            "watched": display_watched,
+            "state_at_start": display_state_name(display_at_start),
+            "state_after_wake_request": display_state_name(display_after_wake),
+            "state_at_end": Value::Null,
+            "reported_off_during_run": Value::Null,
+        },
         "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
         "config": {
             "startup_runs": opts.startup_runs, "rounds": opts.rounds, "warmup_s": opts.warmup_s, "idle_s": opts.idle_s,
@@ -1326,6 +1388,9 @@ fn main() {
             unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
         });
     }
+    meta["display_power"]["state_at_end"] = display_state_name(win::display_state());
+    meta["display_power"]["reported_off_during_run"] = json!(win::display_off_count() > 0);
+    write_json(&meta, &opts.out_dir.join("meta.json"));
     write_json(&summaries, &opts.out_dir.join("summary.json"));
     let md = summary_markdown(&opts, &meta, &summaries, refresh_ms);
     let _ = fs::write(opts.out_dir.join("summary.md"), md);
@@ -1405,6 +1470,11 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
     md += &format!(
         "- **Display**: `{}` px at `{}x` scale, `{} Hz` (refresh interval `{:.2} ms`, 1.5x threshold `{:.2} ms`)\n",
         s(&m["display_pixels"]), m["display_scale"], m["display_max_fps"], refresh_ms, refresh_ms * 1.5
+    );
+    let dp = &meta["display_power"];
+    md += &format!(
+        "- **Display power**: `{}` at start, `{}` after the runner's wake request, `{}` at the end; reported off during the run: `{}`\n",
+        s(&dp["state_at_start"]), s(&dp["state_after_wake_request"]), s(&dp["state_at_end"]), dp["reported_off_during_run"]
     );
     md += &format!("- **Git commit**: `{}`{}\n", s(&meta["git"]["commit"]), if meta["git"]["dirty"] == true { " (dirty)" } else { "" });
     md += &format!(
