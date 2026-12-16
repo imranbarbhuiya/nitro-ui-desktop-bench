@@ -1026,6 +1026,10 @@ fn main() {
     let tmp = std::env::temp_dir().join(format!("bench-runner-windows-{}", std::process::id()));
     let _ = fs::create_dir_all(&tmp);
     win::keep_display_awake();
+    let console = win::minimize_console();
+    if console.is_some() {
+        log("Minimized the runner's console window so it cannot cover the apps (restored at the end)");
+    }
 
     let apps: Vec<&AppSpec> = opts
         .apps
@@ -1262,6 +1266,9 @@ fn main() {
     let _ = fs::write(opts.out_dir.join("summary.md"), md);
     log("Wrote summary.json, summary.md and meta.json");
     let _ = fs::remove_dir_all(&tmp);
+    if let Some(window) = console {
+        win::restore_window(window);
+    }
 }
 
 fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> AppSummary {

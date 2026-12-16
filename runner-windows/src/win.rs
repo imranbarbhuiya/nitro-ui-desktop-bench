@@ -20,6 +20,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, GetCompressedFileSizeW, GetDiskFreeSpaceW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, INVALID_FILE_SIZE, OPEN_EXISTING,
 };
+use windows_sys::Win32::System::Console::GetConsoleWindow;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -36,7 +37,8 @@ use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetAncestor, GetClientRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WindowFromPoint, GA_ROOT,
+    EnumWindows, GetAncestor, GetClientRect, GetWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, ShowWindow,
+    WindowFromPoint, GA_ROOT, GW_OWNER, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
 };
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -420,6 +422,34 @@ pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
             }
         }
         covered as f64 / total as f64
+    }
+}
+
+/// Minimizes the window that shows the runner's own console, without activating anything, so it cannot cover the app
+/// under test. When an app's window closes, Windows hands the foreground back to this console, and after some exits
+/// (seen after GPUI quits) the next app's window is not activated and is shown behind the console instead.
+/// Under Windows Terminal the console window is a pseudo-console window owned by the terminal window, so the owner is
+/// minimized. Returns the window to restore at the end, or None when the console is not on screen.
+pub fn minimize_console() -> Option<HWND> {
+    unsafe {
+        let console = GetConsoleWindow();
+        if console.is_null() {
+            return None;
+        }
+        let owner = GetWindow(console, GW_OWNER);
+        let window = if owner.is_null() { console } else { owner };
+        if IsWindowVisible(window) == 0 || IsIconic(window) != 0 {
+            return None;
+        }
+        ShowWindow(window, SW_SHOWMINNOACTIVE);
+        Some(window)
+    }
+}
+
+/// Shows a window minimized by `minimize_console` again, without activating it.
+pub fn restore_window(window: HWND) {
+    unsafe {
+        ShowWindow(window, SW_SHOWNOACTIVATE);
     }
 }
 
