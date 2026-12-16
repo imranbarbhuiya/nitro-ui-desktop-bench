@@ -893,6 +893,12 @@ fn machine_meta() -> (Value, f64) {
         win::registry_string(cv, "CurrentBuild").unwrap_or_default(),
         win::registry_dword(cv, "UBR").unwrap_or(0)
     );
+    // Windows 11 still reports ProductName "Windows 10 ..."; build 22000 is the first Windows 11 build.
+    let mut product_name = win::registry_string(cv, "ProductName").unwrap_or_default();
+    let current_build: u32 = win::registry_string(cv, "CurrentBuild").and_then(|b| b.parse().ok()).unwrap_or(0);
+    if current_build >= 22000 {
+        product_name = product_name.replace("Windows 10", "Windows 11");
+    }
     let refresh_ms = 1000.0 / d.refresh_hz.max(1) as f64;
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     (
@@ -903,7 +909,7 @@ fn machine_meta() -> (Value, f64) {
             "cores": cores,
             "memory_gb": win::memory_gb(),
             "gpu": d.gpu,
-            "os_version": format!("{} {}", win::registry_string(cv, "ProductName").unwrap_or_default().replace("Windows 10", "Windows 11"), win::registry_string(cv, "DisplayVersion").unwrap_or_default()),
+            "os_version": format!("{} {}", product_name, win::registry_string(cv, "DisplayVersion").unwrap_or_default()),
             "os_build": build,
             "display_pixels": format!("{}x{}", d.width, d.height),
             "display_logical": format!("{}x{}", (d.width as f64 / d.scale).round(), (d.height as f64 / d.scale).round()),
@@ -1027,8 +1033,12 @@ fn main() {
     let tmp = std::env::temp_dir().join(format!("bench-runner-windows-{}", std::process::id()));
     let _ = fs::create_dir_all(&tmp);
     win::keep_display_awake();
-    let console = win::minimize_console();
-    if console.is_some() {
+    if win::minimize_console() {
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            win::restore_console();
+            default_hook(info);
+        }));
         log("Minimized the runner's console window so it cannot cover the apps (restored at the end)");
     }
 
@@ -1268,9 +1278,7 @@ fn main() {
     let _ = fs::write(opts.out_dir.join("summary.md"), md);
     log("Wrote summary.json, summary.md and meta.json");
     let _ = fs::remove_dir_all(&tmp);
-    if let Some(window) = console {
-        win::restore_window(window);
-    }
+    win::restore_console();
 }
 
 fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> AppSummary {

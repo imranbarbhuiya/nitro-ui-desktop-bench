@@ -20,7 +20,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, GetCompressedFileSizeW, GetDiskFreeSpaceW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, INVALID_FILE_SIZE, OPEN_EXISTING,
 };
-use windows_sys::Win32::System::Console::GetConsoleWindow;
+use windows_sys::Win32::System::Console::{GetConsoleWindow, SetConsoleCtrlHandler};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
@@ -199,7 +199,16 @@ impl Job {
                 CloseHandle(job);
                 return Err(format!("CreateProcessW failed: {error}"));
             }
-            AssignProcessToJobObject(job, info.hProcess);
+            // Outside the job, the process's CPU and memory would not be counted and its windows not found, so a failed
+            // assignment ends the sample (spawn_failed) instead of measuring the wrong thing.
+            if AssignProcessToJobObject(job, info.hProcess) == 0 {
+                let error = GetLastError();
+                TerminateProcess(info.hProcess, 1);
+                CloseHandle(info.hThread);
+                CloseHandle(info.hProcess);
+                CloseHandle(job);
+                return Err(format!("AssignProcessToJobObject failed: {error}"));
+            }
             ResumeThread(info.hThread);
             CloseHandle(info.hThread);
             Ok((Job { job, process: info.hProcess }, spawn_ns))
@@ -425,32 +434,47 @@ pub fn occlusion_fraction(hwnd: HWND, pids: &[u32]) -> f64 {
     }
 }
 
+/// The console window `minimize_console` minimized, kept until `restore_console` shows it again.
+static MINIMIZED_CONSOLE: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(null_mut());
+
 /// Minimizes the window that shows the runner's own console, without activating anything, so it cannot cover the app
 /// under test. When an app's window closes, Windows hands the foreground back to this console, and after some exits
 /// (seen after GPUI quits) the next app's window is not activated and is shown behind the console instead.
 /// Under Windows Terminal the console window is a pseudo-console window owned by the terminal window, so the owner is
-/// minimized. Returns the window to restore at the end, or None when the console is not on screen.
-pub fn minimize_console() -> Option<HWND> {
+/// minimized. Ctrl+C, Ctrl+Break or closing the console restore it too. Returns false when the console is not on
+/// screen.
+pub fn minimize_console() -> bool {
     unsafe {
         let console = GetConsoleWindow();
         if console.is_null() {
-            return None;
+            return false;
         }
         let owner = GetWindow(console, GW_OWNER);
         let window = if owner.is_null() { console } else { owner };
         if IsWindowVisible(window) == 0 || IsIconic(window) != 0 {
-            return None;
+            return false;
         }
+        MINIMIZED_CONSOLE.store(window, std::sync::atomic::Ordering::SeqCst);
+        SetConsoleCtrlHandler(Some(restore_console_on_ctrl), 1);
         ShowWindow(window, SW_SHOWMINNOACTIVE);
-        Some(window)
+        true
     }
 }
 
-/// Shows a window minimized by `minimize_console` again, without activating it.
-pub fn restore_window(window: HWND) {
-    unsafe {
-        ShowWindow(window, SW_SHOWNOACTIVATE);
+/// Shows the console window minimized by `minimize_console` again, without activating it. Safe to call more than once.
+pub fn restore_console() {
+    let window = MINIMIZED_CONSOLE.swap(null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !window.is_null() {
+        unsafe {
+            ShowWindow(window, SW_SHOWNOACTIVATE);
+        }
     }
+}
+
+unsafe extern "system" fn restore_console_on_ctrl(_ctrl_type: u32) -> BOOL {
+    restore_console();
+    // Not handled: the default handler still ends the runner (and, through the jobs, the app under test).
+    0
 }
 
 /// Milliseconds since the last keyboard or mouse input in this session.
