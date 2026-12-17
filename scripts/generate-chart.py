@@ -180,13 +180,19 @@ def build_svg(
             peak = base
         return (base, peak, "")
 
+    def with_dwm(e: dict[str, Any], key: str, v: float | None) -> float | None:
+        # Windows runs also record dwm.exe's CPU over the same windows; the faded bar is the app plus dwm.exe.
+        w = get_median(e, key) if windows else None
+        return w if (w is not None and v is not None and w > v) else None
+
     def idle_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
-        return (get_median(e, "idleCpuMs"), None, "")
+        v = get_median(e, "idleCpuMs")
+        return (v, with_dwm(e, "idleWithDwmCpuMs", v), "")
 
     def scroll_cpu_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "scrollCpuMs")
         tag = " *60Hz" if (v is not None and is_webkit_60hz(e, display_fps)) else ""
-        return (v, None, tag)
+        return (v, with_dwm(e, "scrollWithDwmCpuMs", v), tag)
 
     def scroll_p99_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "scrollP99Ms")
@@ -195,10 +201,13 @@ def build_svg(
 
     def update_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "updateCpuPer1kMs")
-        return (v, None, "")
+        return (v, with_dwm(e, "updateWithDwmCpuPer1kMs", v), "")
 
     def mount_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         return (get_median(e, "mountMs"), None, "")
+
+    has_dwm = windows and any(get_median(e, "scrollWithDwmCpuMs") is not None for e in summaries)
+    dwm_note = " · faded = + dwm.exe" if has_dwm else ""
 
     PanelDef = dict[str, Any]
     panels: list[PanelDef] = [
@@ -231,17 +240,17 @@ def build_svg(
         {
             "key": "idle_cpu",
             "title": "D. Idle CPU",
-            "subtitle": f"Total user+sys over {idle_s:g} s idle · lower is better",
+            "subtitle": f"Total user+sys over {idle_s:g} s idle{dwm_note} · lower is better",
             "ext": idle_ext,
-            "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}",
+            "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}" + (f" (↑{p:.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
             "key": "scroll_cpu",
             "title": "E. Scroll CPU",
-            "subtitle": f"{scroll_dist:,} {dist_unit} @ {scroll_speed:,} {dist_unit}/s ({scroll_s:g} s) · lower is better",
+            "subtitle": f"{scroll_dist:,} {dist_unit} @ {scroll_speed:,} {dist_unit}/s ({scroll_s:g} s){dwm_note} · lower is better",
             "ext": scroll_cpu_ext,
-            "fmt": lambda v, p, tag: f"{v:.0f} ms{tag}" if v >= 100 else f"{v:.1f} ms{tag}",
+            "fmt": lambda v, p, tag: (f"{v:.0f} ms{tag}" if v >= 100 else f"{v:.1f} ms{tag}") + (f" (↑{p:.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
@@ -260,9 +269,9 @@ def build_svg(
         {
             "key": "update_cpu",
             "title": "F. Update CPU (per 1,000 ticks)",
-            "subtitle": f"Header counter tick/frame ({update_s:g} s), FPS-normalized · lower is better",
+            "subtitle": f"Header counter tick/frame ({update_s:g} s), FPS-normalized{dwm_note} · lower is better",
             "ext": update_ext,
-            "fmt": lambda v, p, tag: f"{v:,.0f} ms{tag}",
+            "fmt": lambda v, p, tag: f"{v:,.0f} ms{tag}" + (f" (↑{p:,.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
