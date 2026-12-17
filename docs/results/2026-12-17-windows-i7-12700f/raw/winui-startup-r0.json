@@ -2,8 +2,8 @@
   "app": "winui",
   "runIndex": 0,
   "droppedWarmup": true,
-  "firstFrameMs": 294.4448,
-  "cgWindowMs": 190.3343,
+  "firstFrameMs": 296.1693,
+  "cgWindowMs": 193.3433,
   "windowClientPx": [
     1100,
     700
@@ -13,5 +13,16 @@
   "row0Title": "Elena Meyer — Event Loop #0",
   "aborted": false,
   "abortReason": null,
-  "discardedForInput": 0
+  "load": {
+    "elapsedMs": 310.2177,
+    "otherCores": 0.6547821094669969,
+    "otherCpuMs": 203.125,
+    "busiest": "MsMpEng.exe (5168): 0.35",
+    "dwmCpuMs": 31.25,
+    "dwmCores": 0.10073570914876875,
+    "runnerCores": 0.05036785457438438,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

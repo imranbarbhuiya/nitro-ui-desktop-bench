@@ -8,84 +8,101 @@
   "appReportedOccluded": false,
   "memBaseline": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 41271296,
-    "totalWorkingSetBytes": 80842752,
-    "totalPrivateCommitBytes": 105672704,
+    "totalPrivateWorkingSetBytes": 41046016,
+    "totalWorkingSetBytes": 80605184,
+    "totalPrivateCommitBytes": 103235584,
     "processes": [
       {
-        "pid": 24392,
+        "pid": 19328,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 80842752,
-        "privateWorkingSetBytes": 41271296,
-        "privateCommitBytes": 105672704
+        "workingSetBytes": 80605184,
+        "privateWorkingSetBytes": 41046016,
+        "privateCommitBytes": 103235584
       }
     ],
-    "dwmWorkingSetBytes": 104357888
+    "dwmWorkingSetBytes": 104648704
   },
   "memAfterScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 41971712,
-    "totalWorkingSetBytes": 81604608,
-    "totalPrivateCommitBytes": 106332160,
+    "totalPrivateWorkingSetBytes": 41852928,
+    "totalWorkingSetBytes": 81473536,
+    "totalPrivateCommitBytes": 104034304,
     "processes": [
       {
-        "pid": 24392,
+        "pid": 19328,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 81604608,
-        "privateWorkingSetBytes": 41971712,
-        "privateCommitBytes": 106332160
+        "workingSetBytes": 81473536,
+        "privateWorkingSetBytes": 41852928,
+        "privateCommitBytes": 104034304
       }
     ],
-    "dwmWorkingSetBytes": 103993344
+    "dwmWorkingSetBytes": 104169472
   },
   "memPostScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 41623552,
-    "totalWorkingSetBytes": 81256448,
-    "totalPrivateCommitBytes": 106237952,
+    "totalPrivateWorkingSetBytes": 41586688,
+    "totalWorkingSetBytes": 81207296,
+    "totalPrivateCommitBytes": 103931904,
     "processes": [
       {
-        "pid": 24392,
+        "pid": 19328,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 81256448,
-        "privateWorkingSetBytes": 41623552,
-        "privateCommitBytes": 106237952
+        "workingSetBytes": 81207296,
+        "privateWorkingSetBytes": 41586688,
+        "privateCommitBytes": 103931904
       }
     ],
-    "dwmWorkingSetBytes": 103981056
+    "dwmWorkingSetBytes": 104144896
   },
-  "dwmBaselineWorkingSetBytes": 104050688,
-  "dwmDeltaAfterScrollBytes": -57344,
-  "dwmDeltaPostScrollBytes": -69632,
+  "dwmBaselineWorkingSetBytes": 104255488,
+  "dwmDeltaAfterScrollBytes": -86016,
+  "dwmDeltaPostScrollBytes": -110592,
   "unattributedNewPids": [],
   "idleDurationS": 30.0,
-  "idleCpuMs": 421.875,
-  "idleMegacycles": 991.091383,
-  "scrollDurationMs": 10013.3143,
-  "scrollCpuMs": 1296.875,
-  "scrollMegacycles": 2978.848847,
+  "idleCpuMs": 546.875,
+  "idleMegacycles": 945.154162,
+  "scrollDurationMs": 10012.7769,
+  "scrollCpuMs": 1640.625,
+  "scrollMegacycles": 3568.270674,
   "scrollFinalOffset": 40000.0,
   "scrollTargetDistance": 40000.0,
   "scrollFrameStats": {
     "count": 601,
-    "p50Ms": 16.6961,
-    "p95Ms": 17.3741,
-    "p99Ms": 17.706,
-    "maxMs": 18.0222,
+    "p50Ms": 16.7466,
+    "p95Ms": 17.5599,
+    "p99Ms": 18.0285,
+    "maxMs": 18.4373,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
     "over15xCount": 0,
     "over15xPct": 0.0,
-    "effectiveFps": 60.11995448899472
+    "effectiveFps": 60.12318121259648
   },
   "scrollBlankRowsSupported": true,
   "scrollBlankRowFrames": 0,
   "scrollTotalBlankSlots": 0,
   "foregroundFraction": 1.0,
   "activation": "app",
-  "otherCpuCores": 0.2631590034323407,
-  "dwmCpuCores": 0.09175425193857571,
-  "busiestOtherProcess": "RazerAppEngine.exe (15388): 0.04",
+  "idleLoad": {
+    "elapsedMs": 30019.5121,
+    "otherCores": 0.26284987489853306,
+    "otherCpuMs": 7890.625,
+    "busiest": "System (4): 0.04",
+    "dwmCpuMs": 2875.0,
+    "dwmCores": 0.09577104352738632,
+    "runnerCores": 0.06974630343842264,
+    "polls": 113
+  },
+  "scrollLoad": {
+    "elapsedMs": 10008.8112,
+    "otherCores": 0.18577381097966958,
+    "otherCpuMs": 1859.375,
+    "busiest": "System (4): 0.05",
+    "dwmCpuMs": 1140.625,
+    "dwmCores": 0.11396208572702421,
+    "runnerCores": 0.04215036047437881,
+    "polls": 39
+  },
   "burnMs": 0.0,
   "discardedForInput": 0,
   "discardedForBackgroundLoad": 0

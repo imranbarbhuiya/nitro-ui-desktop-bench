@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-17T00:12:27Z",
+  "timestamp": "2026-12-17T01:09:43Z",
   "platform": "windows",
   "profile": "full",
   "apps": [
@@ -42,21 +42,23 @@
     "state_at_end": "on",
     "reported_off_during_run": false
   },
+  "console_at_start": "shown",
   "other_processes_cpu": {
-    "cores_at_start": 0.36,
-    "busiest_at_start": "System (4): 0.08",
-    "max_cores": 0.75,
-    "excludes": "the app's job, the runner, dwm.exe (recorded separately per sample) and the idle process"
+    "baseline_cores": 0.29,
+    "baseline_busiest": "RazerAppEngine.exe (15388): 0.05",
+    "max_extra_cores": 0.15,
+    "limit_cores": 0.44,
+    "slack_ms_per_window": 50.0,
+    "excludes": "the app's job, the runner and dwm.exe (both recorded separately per window) and the idle process"
   },
   "foreground": {
-    "activate_apps": true,
     "runner_granted_foreground": true,
     "backdrop_window": true,
     "backdrop_in_front_at_start": true,
     "min_share": 0.9
   },
   "git": {
-    "commit": "f7d8a72",
+    "commit": "afb245d",
     "dirty": false
   },
   "config": {
@@ -73,7 +75,6 @@
     "xctrace": false,
     "presentmon": false,
     "allow_occluded": false,
-    "activate_apps": true,
     "min_foreground_share": 0.9,
     "burn_ms": 0.0,
     "idle_gate_s": 60.0,

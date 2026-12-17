@@ -8,148 +8,165 @@
   "appReportedOccluded": false,
   "memBaseline": {
     "processCount": 4,
-    "totalPrivateWorkingSetBytes": 125820928,
-    "totalWorkingSetBytes": 357773312,
-    "totalPrivateCommitBytes": 208080896,
+    "totalPrivateWorkingSetBytes": 125444096,
+    "totalWorkingSetBytes": 357400576,
+    "totalPrivateCommitBytes": 207544320,
     "processes": [
       {
-        "pid": 24288,
+        "pid": 16124,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 133640192,
-        "privateWorkingSetBytes": 72925184,
-        "privateCommitBytes": 85233664
+        "workingSetBytes": 133058560,
+        "privateWorkingSetBytes": 72396800,
+        "privateCommitBytes": 84615168
       },
       {
-        "pid": 11092,
+        "pid": 25368,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 92229632,
-        "privateWorkingSetBytes": 23707648,
-        "privateCommitBytes": 31973376
+        "workingSetBytes": 92332032,
+        "privateWorkingSetBytes": 23801856,
+        "privateCommitBytes": 32038912
       },
       {
-        "pid": 9792,
+        "pid": 13032,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 85331968,
-        "privateWorkingSetBytes": 21602304,
-        "privateCommitBytes": 78753792
+        "workingSetBytes": 85295104,
+        "privateWorkingSetBytes": 21565440,
+        "privateCommitBytes": 78651392
       },
       {
-        "pid": 26860,
+        "pid": 2556,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 46571520,
-        "privateWorkingSetBytes": 7585792,
-        "privateCommitBytes": 12120064
+        "workingSetBytes": 46714880,
+        "privateWorkingSetBytes": 7680000,
+        "privateCommitBytes": 12238848
       }
     ],
-    "dwmWorkingSetBytes": 104194048
+    "dwmWorkingSetBytes": 104431616
   },
   "memAfterScroll": {
     "processCount": 4,
-    "totalPrivateWorkingSetBytes": 136286208,
-    "totalWorkingSetBytes": 354172928,
-    "totalPrivateCommitBytes": 220921856,
+    "totalPrivateWorkingSetBytes": 137293824,
+    "totalWorkingSetBytes": 354357248,
+    "totalPrivateCommitBytes": 221638656,
     "processes": [
       {
-        "pid": 24288,
+        "pid": 16124,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 144470016,
-        "privateWorkingSetBytes": 81846272,
-        "privateCommitBytes": 93880320
+        "workingSetBytes": 145227776,
+        "privateWorkingSetBytes": 82653184,
+        "privateCommitBytes": 94543872
       },
       {
-        "pid": 11092,
+        "pid": 25368,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 92225536,
-        "privateWorkingSetBytes": 23674880,
-        "privateCommitBytes": 32034816
+        "workingSetBytes": 92348416,
+        "privateWorkingSetBytes": 23785472,
+        "privateCommitBytes": 32116736
       },
       {
-        "pid": 9792,
+        "pid": 13032,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 78520320,
-        "privateWorkingSetBytes": 23212032,
-        "privateCommitBytes": 82952192
+        "workingSetBytes": 78450688,
+        "privateWorkingSetBytes": 23318528,
+        "privateCommitBytes": 83013632
       },
       {
-        "pid": 26860,
+        "pid": 2556,
         "name": "BenchElectron.exe",
-        "workingSetBytes": 38957056,
-        "privateWorkingSetBytes": 7553024,
-        "privateCommitBytes": 12054528
-      }
-    ],
-    "dwmWorkingSetBytes": 103944192
-  },
-  "memPostScroll": {
-    "processCount": 4,
-    "totalPrivateWorkingSetBytes": 133701632,
-    "totalWorkingSetBytes": 347340800,
-    "totalPrivateCommitBytes": 218247168,
-    "processes": [
-      {
-        "pid": 24288,
-        "name": "BenchElectron.exe",
-        "workingSetBytes": 144285696,
-        "privateWorkingSetBytes": 81735680,
-        "privateCommitBytes": 93876224
-      },
-      {
-        "pid": 11092,
-        "name": "BenchElectron.exe",
-        "workingSetBytes": 91295744,
-        "privateWorkingSetBytes": 22704128,
-        "privateCommitBytes": 31010816
-      },
-      {
-        "pid": 9792,
-        "name": "BenchElectron.exe",
-        "workingSetBytes": 74784768,
-        "privateWorkingSetBytes": 21774336,
-        "privateCommitBytes": 81395712
-      },
-      {
-        "pid": 26860,
-        "name": "BenchElectron.exe",
-        "workingSetBytes": 36974592,
-        "privateWorkingSetBytes": 7487488,
+        "workingSetBytes": 38330368,
+        "privateWorkingSetBytes": 7536640,
         "privateCommitBytes": 11964416
       }
     ],
-    "dwmWorkingSetBytes": 103944192
+    "dwmWorkingSetBytes": 104185856
   },
-  "dwmBaselineWorkingSetBytes": 104075264,
-  "dwmDeltaAfterScrollBytes": -131072,
-  "dwmDeltaPostScrollBytes": -131072,
+  "memPostScroll": {
+    "processCount": 4,
+    "totalPrivateWorkingSetBytes": 135925760,
+    "totalWorkingSetBytes": 346763264,
+    "totalPrivateCommitBytes": 220073984,
+    "processes": [
+      {
+        "pid": 16124,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 144670720,
+        "privateWorkingSetBytes": 82653184,
+        "privateCommitBytes": 94539776
+      },
+      {
+        "pid": 13032,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 74035200,
+        "privateWorkingSetBytes": 22945792,
+        "privateCommitBytes": 82509824
+      },
+      {
+        "pid": 25368,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 91447296,
+        "privateWorkingSetBytes": 22839296,
+        "privateCommitBytes": 31117312
+      },
+      {
+        "pid": 2556,
+        "name": "BenchElectron.exe",
+        "workingSetBytes": 36610048,
+        "privateWorkingSetBytes": 7487488,
+        "privateCommitBytes": 11907072
+      }
+    ],
+    "dwmWorkingSetBytes": 104198144
+  },
+  "dwmBaselineWorkingSetBytes": 104255488,
+  "dwmDeltaAfterScrollBytes": -69632,
+  "dwmDeltaPostScrollBytes": -57344,
   "unattributedNewPids": [],
   "idleDurationS": 30.0,
-  "idleCpuMs": 328.125,
-  "idleMegacycles": 835.749669,
-  "scrollDurationMs": 10015.70000000298,
-  "scrollCpuMs": 4468.75,
-  "scrollMegacycles": 9042.560434,
+  "idleCpuMs": 515.625,
+  "idleMegacycles": 924.672244,
+  "scrollDurationMs": 10005.5,
+  "scrollCpuMs": 4343.75,
+  "scrollMegacycles": 8755.560849,
   "scrollFinalOffset": 40000.0,
   "scrollTargetDistance": 40000.0,
   "scrollFrameStats": {
-    "count": 600,
+    "count": 601,
     "p50Ms": 16.700000002980232,
-    "p95Ms": 17.200000002980232,
-    "p99Ms": 17.40100000590086,
-    "maxMs": 34.29999999701977,
+    "p95Ms": 17.100000008940697,
+    "p99Ms": 17.5,
+    "maxMs": 17.799999997019768,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
-    "over15xCount": 1,
-    "over15xPct": 0.16666666666666666,
-    "effectiveFps": 60.00579090825616
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.166908200489736
   },
   "scrollBlankRowsSupported": true,
   "scrollBlankRowFrames": 0,
   "scrollTotalBlankSlots": 0,
   "foregroundFraction": 1.0,
   "activation": "app",
-  "otherCpuCores": 0.2530540107583619,
-  "dwmCpuCores": 0.007810308974023517,
-  "busiestOtherProcess": "RazerAppEngine.exe (15388): 0.04",
+  "idleLoad": {
+    "elapsedMs": 30009.556,
+    "otherCores": 0.26606108400937356,
+    "otherCpuMs": 7984.375,
+    "busiest": "RazerAppEngine.exe (15388): 0.04",
+    "dwmCpuMs": 46.875,
+    "dwmCores": 0.001562002450152878,
+    "runnerCores": 0.07237278019041668,
+    "polls": 113
+  },
+  "scrollLoad": {
+    "elapsedMs": 9989.9743,
+    "otherCores": 0.10948476614199097,
+    "otherCpuMs": 1093.75,
+    "busiest": "System (4): 0.03",
+    "dwmCpuMs": 218.75,
+    "dwmCores": 0.021896953228398196,
+    "runnerCores": 0.04066577028131094,
+    "polls": 39
+  },
   "burnMs": 0.0,
   "discardedForInput": 0,
-  "discardedForBackgroundLoad": 0
+  "discardedForBackgroundLoad": 1
 }

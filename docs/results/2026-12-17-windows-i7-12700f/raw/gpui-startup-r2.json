@@ -2,8 +2,8 @@
   "app": "gpui",
   "runIndex": 2,
   "droppedWarmup": false,
-  "firstFrameMs": 404.7779,
-  "cgWindowMs": 378.0756,
+  "firstFrameMs": 388.1429,
+  "cgWindowMs": 359.5483,
   "windowClientPx": [
     1100,
     700
@@ -13,5 +13,16 @@
   "row0Title": "Elena Meyer — Event Loop #0",
   "aborted": false,
   "abortReason": null,
-  "discardedForInput": 0
+  "load": {
+    "elapsedMs": 397.2314,
+    "otherCores": 0.43268231061290724,
+    "otherCpuMs": 171.875,
+    "busiest": "MsMpEng.exe (5168): 0.20",
+    "dwmCpuMs": 15.625,
+    "dwmCores": 0.039334755510264295,
+    "runnerCores": 0.07866951102052859,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

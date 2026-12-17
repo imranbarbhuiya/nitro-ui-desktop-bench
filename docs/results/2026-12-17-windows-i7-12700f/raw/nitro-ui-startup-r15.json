@@ -2,8 +2,8 @@
   "app": "nitro-ui",
   "runIndex": 15,
   "droppedWarmup": false,
-  "firstFrameMs": 280.6306,
-  "cgWindowMs": 174.9357,
+  "firstFrameMs": 279.7696,
+  "cgWindowMs": 174.6465,
   "windowClientPx": [
     1100,
     700
@@ -13,5 +13,16 @@
   "row0Title": "Elena Meyer — Event Loop #0",
   "aborted": false,
   "abortReason": null,
-  "discardedForInput": 0
+  "load": {
+    "elapsedMs": 289.7417,
+    "otherCores": 0.7549828001975554,
+    "otherCpuMs": 218.75,
+    "busiest": "MsMpEng.exe (5168): 0.38",
+    "dwmCpuMs": 31.25,
+    "dwmCores": 0.10785468574250791,
+    "runnerCores": 0.053927342871253954,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }
