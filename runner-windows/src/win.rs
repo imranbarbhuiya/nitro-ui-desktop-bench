@@ -121,7 +121,10 @@ pub fn process_image_name(process: HANDLE) -> String {
 }
 
 /// CPU cycles the processes have used so far (`QueryProcessCycleTime`), summed. Unlike the job's CPU time, which Windows
-/// charges on the scheduler tick, cycles are counted exactly, so they show whether a CPU-time difference is real work.
+/// charges on the scheduler tick, cycles are counted exactly, so they show whether a CPU-time difference is tick
+/// rounding. They count at the processor's constant reference rate, so like CPU time they grow when the cores run at a
+/// lower clock (spec/WINDOWS.md). Only running processes are summed, so a process that starts or exits between two
+/// readings skews their difference.
 pub fn process_cycles(pids: &[u32]) -> u64 {
     let mut total = 0u64;
     for &pid in pids {
