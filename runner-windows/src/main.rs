@@ -65,8 +65,11 @@ struct Options {
     mount_reps: usize,
     mount_pause_ms: u64,
     allow_occluded: bool,
-    /// Bring each app's window to the foreground and abort samples where it was not (off with `--no-activate`).
-    activate: bool,
+    /// CPU, in cores, that other processes may use over a measured window beyond the quiet baseline the runner
+    /// measures at start.
+    max_extra_cores: f64,
+    /// The per-window limit for other processes' CPU: the quiet baseline plus `max_extra_cores` (set at start).
+    other_cores_limit: f64,
     burn_ms: f64,
     idle_gate_s: f64,
     max_retries: usize,
@@ -104,7 +107,8 @@ fn parse_options(root: &Path) -> Options {
         mount_reps: 4,
         mount_pause_ms: 250,
         allow_occluded: false,
-        activate: true,
+        max_extra_cores: 0.15,
+        other_cores_limit: MAX_BASELINE_CORES,
         burn_ms: 0.0,
         idle_gate_s: 60.0,
         max_retries: 3,
@@ -150,7 +154,6 @@ fn parse_options(root: &Path) -> Options {
                 }
             }
             "--allow-occluded" => o.allow_occluded = true,
-            "--no-activate" => o.activate = false,
             other => {
                 let value = next();
                 overrides.push((other.to_string(), value));
@@ -174,6 +177,7 @@ fn parse_options(root: &Path) -> Options {
             "--burn-ms" => o.burn_ms = f(),
             "--idle-gate-s" => o.idle_gate_s = f(),
             "--max-retries" => o.max_retries = f() as usize,
+            "--max-extra-cores" => o.max_extra_cores = f(),
             _ => {
                 eprintln!("Unknown option {k}");
                 std::process::exit(2);
@@ -282,28 +286,26 @@ fn foreground_owner() -> String {
 
 /// A sample `gated` runs.
 trait GatedSample {
-    /// Whether the sample measures the app's CPU, so other processes must be quiet while it runs.
-    const MEASURES_CPU: bool = false;
-
     fn abort_reason(&self) -> Option<&str>;
 }
 
-/// Waits, for up to 10 minutes, until other processes use at most `MAX_OTHER_CORES` over 2 s; logs the hold.
-fn wait_for_quiet(what: &str) {
+/// Waits, for up to 10 minutes, until other processes stay within the run's limit over 1 s; logs the hold.
+fn wait_for_quiet(opts: &Options, what: &str) {
     let deadline = Instant::now() + Duration::from_secs(600);
     let mut held = false;
     loop {
-        let Some(other) = other_cpu_over(2000) else { return };
-        if other.cores <= MAX_OTHER_CORES {
+        let Some(other) = other_cpu_over(1000) else { return };
+        if !over_limit(opts, &other) {
             if held {
-                log(&format!("    {what}: other processes are quiet again ({:.2} cores)", other.cores));
+                log(&format!("    {what}: other processes are quiet again ({:.2} cores)", other.other_cores));
             }
             return;
         }
         if !held {
             log(&format!(
-                "    {what}: holding while other processes use {:.2} cores (limit {MAX_OTHER_CORES}; busiest: {})",
-                other.cores,
+                "    {what}: holding while other processes use {:.2} cores (limit {:.2}; busiest: {})",
+                other.other_cores,
+                opts.other_cores_limit,
                 other.busiest.as_deref().unwrap_or("none")
             ));
             held = true;
@@ -315,28 +317,24 @@ fn wait_for_quiet(what: &str) {
     }
 }
 
-/// Runs `sample` after the idle gate (and, for CPU samples, once other processes are quiet). Reruns it, up to
+/// Runs `sample` after the idle gate, once other processes are quiet. Reruns it, up to
 /// `max_retries` times each, when input arrived while it ran or when it was aborted for background load. Returns the
 /// sample and how many runs were discarded for input and for background load.
 fn gated<T: GatedSample>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize, usize) {
     let (mut for_input, mut for_load) = (0, 0);
     loop {
         wait_for_idle(opts.idle_gate_s);
-        if opts.activate {
-            // The backdrop is normally in front already: Windows activates it when the last app's window closes.
-            if let Some(backdrop) = win::backdrop().filter(|_| win::foreground_pid() != Some(std::process::id())) {
-                win::set_foreground(backdrop);
-            }
-            if !win::allow_any_foreground() && !FOREGROUND_GRANT_FAILED.swap(true, Ordering::SeqCst) {
-                log(&format!(
-                    "  warning: Windows refused AllowSetForegroundWindow(ASFW_ANY) while {} had the foreground; apps may not get it",
-                    foreground_owner()
-                ));
-            }
+        // The backdrop is normally in front already: Windows activates it when the last app's window closes.
+        if let Some(backdrop) = win::backdrop().filter(|_| win::foreground_pid() != Some(std::process::id())) {
+            win::set_foreground(backdrop);
         }
-        if T::MEASURES_CPU {
-            wait_for_quiet(what);
+        if !win::allow_any_foreground() && !FOREGROUND_GRANT_FAILED.swap(true, Ordering::SeqCst) {
+            log(&format!(
+                "  warning: Windows refused AllowSetForegroundWindow(ASFW_ANY) while {} had the foreground; apps may not get it",
+                foreground_owner()
+            ));
         }
+        wait_for_quiet(opts, what);
         let before = win::last_input_tick();
         let result = sample();
         if win::last_input_tick() != before && for_input < opts.max_retries {
@@ -422,7 +420,10 @@ struct StartupSample {
     row0_title: Option<String>,
     aborted: bool,
     abort_reason: Option<String>,
+    /// CPU used outside the app from just before the launch to the first frame (see `WindowLoad`); recorded, not gated.
+    load: Option<WindowLoad>,
     discarded_for_input: usize,
+    discarded_for_background_load: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -481,13 +482,12 @@ struct LifecycleSample {
     scroll_total_blank_slots: Option<i64>,
     /// Share of the idle and scroll polls at which the foreground window belonged to the app.
     foreground_fraction: Option<f64>,
-    /// How the app's window reached the foreground: `app` (it activated itself), `runner` (`SetForegroundWindow`),
-    /// `failed`, or none with `--no-activate`.
+    /// How the app's window reached the foreground: `app` (it activated itself), `runner` (`SetForegroundWindow`) or
+    /// `failed`.
     activation: Option<String>,
-    /// CPU other processes used over the idle window and the scroll, in cores (see `OtherCpu`).
-    other_cpu_cores: Option<f64>,
-    dwm_cpu_cores: Option<f64>,
-    busiest_other_process: Option<String>,
+    /// CPU used outside the app over the idle window and over the scroll (see `WindowLoad`).
+    idle_load: Option<WindowLoad>,
+    scroll_load: Option<WindowLoad>,
     burn_ms: f64,
     discarded_for_input: usize,
     discarded_for_background_load: usize,
@@ -511,10 +511,8 @@ struct UpdateSample {
     foreground_fraction: Option<f64>,
     /// How the app's window reached the foreground (see `LifecycleSample::activation`).
     activation: Option<String>,
-    /// CPU other processes used over the updates, in cores (see `OtherCpu`).
-    other_cpu_cores: Option<f64>,
-    dwm_cpu_cores: Option<f64>,
-    busiest_other_process: Option<String>,
+    /// CPU used outside the app over the updates (see `WindowLoad`).
+    load: Option<WindowLoad>,
     /// The window that covered the most grid points at the poll with the highest occlusion, if any.
     occluder: Option<String>,
     discarded_for_input: usize,
@@ -535,7 +533,10 @@ struct MountSample {
     unmount_dropped_first_ms: Vec<f64>,
     /// How the app's window reached the foreground (see `LifecycleSample::activation`); mount is not gated on it.
     activation: Option<String>,
+    /// CPU used outside the app from launch to the end of the last rep (see `WindowLoad`).
+    load: Option<WindowLoad>,
     discarded_for_input: usize,
+    discarded_for_background_load: usize,
 }
 
 fn base_env(opts: &Options, mode: &str, events: &Path, out: Option<&Path>) -> Vec<(String, String)> {
@@ -569,16 +570,12 @@ impl GatedSample for StartupSample {
 }
 
 impl GatedSample for LifecycleSample {
-    const MEASURES_CPU: bool = true;
-
     fn abort_reason(&self) -> Option<&str> {
         self.abort_reason.as_deref()
     }
 }
 
 impl GatedSample for UpdateSample {
-    const MEASURES_CPU: bool = true;
-
     fn abort_reason(&self) -> Option<&str> {
         self.abort_reason.as_deref()
     }
@@ -607,8 +604,13 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
         row0_title: None,
         aborted: true,
         abort_reason: Some(reason.into()),
+        load: None,
         discarded_for_input: 0,
+        discarded_for_background_load: 0,
     };
+    // Too short (about 0.3 s) for polls: one reading before the launch and one after the first frame.
+    let mut other = OtherLoad::default();
+    other.begin();
     let (job, spawn_ns) = match Job::spawn(&exe_path(spec, opts), &env) {
         Ok(j) => j,
         Err(e) => return aborted(&format!("spawn_failed: {e}")),
@@ -639,6 +641,7 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
         }
         sleep_ms(1);
     }
+    let load = other.end(&job.pids());
     if !job.wait_all_exited(2000) {
         job.terminate();
     }
@@ -650,6 +653,9 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
     } else if display_went_off(display_off_before) {
         Some("display_off".to_string())
     } else {
+        // Not gated on `load`: the launch itself makes other processes work (Microsoft Defender scans every new process,
+        // 0.1 to 0.9 cores over this 0.3 s window, most for the multi-process web apps). `gated` checked that other
+        // processes were quiet for 1 s just before the launch.
         None
     };
     StartupSample {
@@ -664,7 +670,9 @@ fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path
         row0_title: first.as_ref().and_then(|e| e.get("row0_title")).and_then(Value::as_str).map(String::from),
         aborted: abort_reason.is_some(),
         abort_reason,
+        load,
         discarded_for_input: 0,
+        discarded_for_background_load: 0,
     }
 }
 
@@ -706,9 +714,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         scroll_frame_stats: None,
         foreground_fraction: None,
         activation: None,
-        other_cpu_cores: None,
-        dwm_cpu_cores: None,
-        busiest_other_process: None,
+        idle_load: None,
+        scroll_load: None,
         scroll_blank_rows_supported: None,
         scroll_blank_row_frames: None,
         scroll_total_blank_slots: None,
@@ -730,8 +737,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
     let mut measuring = false;
     let mut scroll_end: Option<Map<String, Value>> = None;
     let mut foreground = ForegroundTally::default();
-    let mut activator = Activator::new(opts);
-    let mut other = OtherLoad::default();
+    let mut activator = Activator::new();
+    let (mut idle_load, mut scroll_load) = (OtherLoad::default(), OtherLoad::default());
     let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
     let deadline = Instant::now() + Duration::from_secs_f64(opts.warmup_s + opts.idle_s + opts.scroll_s + opts.cooldown_s + 45.0);
@@ -759,23 +766,23 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
                 "idle_start" => {
                     idle_start = job.cpu_ms();
                     idle_cycles = win::process_cycles(&job.pids());
-                    other.begin();
+                    idle_load.begin();
                     measuring = true;
                 }
                 "idle_end" => {
                     s.idle_cpu_ms = Some(job.cpu_ms() - idle_start);
                     s.idle_megacycles = megacycles(idle_cycles, win::process_cycles(&job.pids()));
+                    s.idle_load = idle_load.end(&job.pids());
                 }
                 "scroll_start" => {
                     scroll_start = job.cpu_ms();
                     scroll_cycles = win::process_cycles(&job.pids());
+                    scroll_load.begin();
                 }
                 "scroll_end" => {
                     s.scroll_cpu_ms = Some(job.cpu_ms() - scroll_start);
                     s.scroll_megacycles = megacycles(scroll_cycles, win::process_cycles(&job.pids()));
-                    if let Some(o) = other.end(&job.pids()) {
-                        (s.other_cpu_cores, s.dwm_cpu_cores, s.busiest_other_process) = (Some(o.cores), Some(o.dwm_cores), o.busiest);
-                    }
+                    s.scroll_load = scroll_load.end(&job.pids());
                     measuring = false;
                     if ev.get("occluded").and_then(Value::as_bool) == Some(true) {
                         s.app_reported_occluded = true;
@@ -791,6 +798,8 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
             break;
         }
         activator.step(&job.pids());
+        idle_load.tick(&job);
+        scroll_load.tick(&job);
         if measuring && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
@@ -848,7 +857,9 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         log(&format!("    occluded by {}", s.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", s.max_occlusion_fraction * 100.0))
     } else {
-        not_foreground(opts, s.foreground_fraction, s.activation.as_deref()).or_else(|| background_load(s.other_cpu_cores, s.busiest_other_process.as_deref()))
+        not_foreground(s.foreground_fraction, s.activation.as_deref())
+            .or_else(|| background_load(opts, "idle", s.idle_load.as_ref()))
+            .or_else(|| background_load(opts, "scroll", s.scroll_load.as_ref()))
     };
     s.aborted = s.abort_reason.is_some();
     let _ = fs::remove_file(&events);
@@ -879,18 +890,18 @@ impl ForegroundTally {
 /// Puts the app's window in the foreground once it appears, as each macOS app activates itself at launch: a user's app
 /// is in front. Windows usually lets the app activate itself (the runner granted `ASFW_ANY` before the launch); when
 /// it did not, the runner calls `SetForegroundWindow` on it. No input is sent.
+#[derive(Default)]
 struct Activator {
-    enabled: bool,
     how: Option<String>,
 }
 
 impl Activator {
-    fn new(opts: &Options) -> Self {
-        Activator { enabled: opts.activate, how: None }
+    fn new() -> Self {
+        Activator::default()
     }
 
     fn step(&mut self, pids: &[u32]) {
-        if !self.enabled || self.how.is_some() {
+        if self.how.is_some() {
             return;
         }
         let Some((window, _, _)) = win::main_window(pids) else { return };
@@ -908,84 +919,156 @@ impl Activator {
 /// Samples in which the app's window was in the foreground for less than this share of the polls are aborted.
 const MIN_FOREGROUND_SHARE: f64 = 0.9;
 
-fn not_foreground(opts: &Options, share: Option<f64>, activation: Option<&str>) -> Option<String> {
-    let share = share?;
-    if !opts.activate || share >= MIN_FOREGROUND_SHARE {
+fn not_foreground(share: Option<f64>, activation: Option<&str>) -> Option<String> {
+    let Some(share) = share else {
+        log("    no foreground polls were taken during the measured windows");
+        return Some("not_foreground_no_polls".into());
+    };
+    if share >= MIN_FOREGROUND_SHARE {
         return None;
     }
     log(&format!("    the app's window was in the foreground at {:.0}% of the polls (activation: {})", share * 100.0, activation.unwrap_or("none")));
     Some(format!("not_foreground_{:.0}pct", share * 100.0))
 }
 
-/// Samples in which other processes kept more than this many cores busy are aborted. A busy core elsewhere holds the
-/// CPU at a high clock, and the app's bursty work then costs less CPU time than on a quiet machine: a console host
-/// spinning one core cut the apps' measured CPU time to about a third (see spec/WINDOWS.md). A quiet machine measured
-/// 0.2-0.25 cores, with short bursts from updaters on top; one spinning core adds about 0.95.
-const MAX_OTHER_CORES: f64 = 0.75;
+/// The runner refuses to start when other processes already use more than this many cores (a console started
+/// minimized spins one core on the test PC; see spec/WINDOWS.md).
+const MAX_BASELINE_CORES: f64 = 0.75;
 
-/// CPU that processes outside the app used over a window, in cores.
-struct OtherCpu {
-    /// Every process except the app's job, the runner, dwm.exe and the idle process.
-    cores: f64,
-    /// dwm.exe, which composes the app's frames, so its work follows the app's rendering; recorded, not gated.
-    dwm_cores: f64,
-    /// The process (from `cores`) that used the most CPU, as `name (pid): <cores>`.
+/// Every measured window may use this much more CPU time outside the app than the per-window limit, for the
+/// scheduler-tick granularity of process CPU times (15.6 ms per tick, over several processes). It matters only for the
+/// short warm-start windows (about 0.3 s); over a 10 s scroll it adds 0.005 cores.
+const OTHER_CPU_SLACK_MS: f64 = 50.0;
+
+/// CPU used outside the app over one measured window.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowLoad {
+    elapsed_ms: f64,
+    /// Every process except the app's job, the runner, dwm.exe and the idle process, in cores.
+    other_cores: f64,
+    other_cpu_ms: f64,
+    /// The process (from `other_cores`) that used the most CPU, as `name (pid): <cores>`.
     busiest: Option<String>,
+    /// dwm.exe, which composes the app's frames (recorded, not gated).
+    dwm_cpu_ms: f64,
+    dwm_cores: f64,
+    /// The runner itself: its polls, occlusion and foreground checks and these readings.
+    runner_cores: f64,
+    /// Readings of the system process list over the window, about every 250 ms.
+    polls: u32,
 }
 
-/// Measures the CPU that processes outside the app use over a window, from two readings of the system process list.
+/// Measures the CPU that processes outside the app use over a window, from readings of the system process list about
+/// every 250 ms. Each reading adds every process's CPU time since the previous reading, so a process that exits during
+/// the window is counted up to its last reading (at most 250 ms is lost).
 #[derive(Default)]
 struct OtherLoad {
-    start: Option<(Instant, HashMap<u32, f64>)>,
+    start: Option<Instant>,
+    last_poll: Option<Instant>,
+    last: HashMap<u32, f64>,
+    other: HashMap<u32, (String, f64)>,
+    dwm_ms: f64,
+    runner_ms: f64,
+    polls: u32,
 }
 
 impl OtherLoad {
     fn begin(&mut self) {
-        let cpu = win::system_processes().into_iter().map(|p| (p.pid, p.cpu_ms)).collect();
-        self.start = Some((Instant::now(), cpu));
+        *self = OtherLoad::default();
+        self.last = win::system_processes().into_iter().map(|p| (p.pid, p.cpu_ms)).collect();
+        self.start = Some(Instant::now());
+        self.last_poll = self.start;
     }
 
-    fn end(&self, job_pids: &[u32]) -> Option<OtherCpu> {
-        let (at, before) = self.start.as_ref()?;
-        let elapsed_ms = at.elapsed().as_secs_f64() * 1000.0;
+    fn poll(&mut self, job_pids: &[u32]) {
+        if self.start.is_none() {
+            return;
+        }
+        let me = std::process::id();
+        let mut now: HashMap<u32, f64> = HashMap::new();
+        for p in win::system_processes() {
+            let delta = (p.cpu_ms - self.last.get(&p.pid).copied().unwrap_or(0.0)).max(0.0);
+            now.insert(p.pid, p.cpu_ms);
+            if p.pid == 0 || job_pids.contains(&p.pid) {
+                continue;
+            }
+            if p.pid == me {
+                self.runner_ms += delta;
+            } else if p.name.eq_ignore_ascii_case("dwm.exe") {
+                self.dwm_ms += delta;
+            } else {
+                self.other.entry(p.pid).or_insert_with(|| (p.name.clone(), 0.0)).1 += delta;
+            }
+        }
+        self.last = now;
+        self.polls += 1;
+        self.last_poll = Some(Instant::now());
+    }
+
+    /// Takes a reading if the window is open and the last one is 250 ms old.
+    fn tick(&mut self, job: &Job) {
+        if self.last_poll.is_some_and(|t| t.elapsed() >= Duration::from_millis(250)) {
+            self.poll(&job.pids());
+        }
+    }
+
+    /// Takes a last reading and closes the window.
+    fn end(&mut self, job_pids: &[u32]) -> Option<WindowLoad> {
+        self.poll(job_pids);
+        let start = self.start.take()?;
+        self.last_poll = None;
+        let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
         if elapsed_ms <= 0.0 {
             return None;
         }
-        let me = std::process::id();
-        let mut other = OtherCpu { cores: 0.0, dwm_cores: 0.0, busiest: None };
-        let mut busiest = 0.0;
-        for p in win::system_processes() {
-            if p.pid == 0 || p.pid == me || job_pids.contains(&p.pid) {
-                continue;
-            }
-            let cores = (p.cpu_ms - before.get(&p.pid).copied().unwrap_or(0.0)).max(0.0) / elapsed_ms;
-            if p.name.eq_ignore_ascii_case("dwm.exe") {
-                other.dwm_cores += cores;
-                continue;
-            }
-            other.cores += cores;
-            if cores > busiest {
-                busiest = cores;
-                other.busiest = Some(format!("{} ({}): {cores:.2}", p.name, p.pid));
-            }
-        }
-        Some(other)
+        let other_ms: f64 = self.other.values().map(|v| v.1).sum();
+        let busiest = self
+            .other
+            .iter()
+            .max_by(|a, b| a.1 .1.total_cmp(&b.1 .1))
+            .filter(|(_, v)| v.1 > 0.0)
+            .map(|(pid, (name, ms))| format!("{name} ({pid}): {:.2}", ms / elapsed_ms));
+        Some(WindowLoad {
+            elapsed_ms,
+            other_cores: other_ms / elapsed_ms,
+            other_cpu_ms: other_ms,
+            busiest,
+            dwm_cpu_ms: self.dwm_ms,
+            dwm_cores: self.dwm_ms / elapsed_ms,
+            runner_cores: self.runner_ms / elapsed_ms,
+            polls: self.polls,
+        })
     }
 }
 
-/// The CPU other processes use over `ms` while the runner waits.
-fn other_cpu_over(ms: u64) -> Option<OtherCpu> {
+/// The CPU other processes use over `ms` while the runner waits, read every 250 ms.
+fn other_cpu_over(ms: u64) -> Option<WindowLoad> {
     let mut load = OtherLoad::default();
     load.begin();
-    sleep_ms(ms);
+    let end = Instant::now() + Duration::from_millis(ms);
+    while Instant::now() < end {
+        sleep_ms(250.min(end.saturating_duration_since(Instant::now()).as_millis() as u64).max(1));
+        load.poll(&[]);
+    }
     load.end(&[])
 }
 
-fn background_load(other: Option<f64>, busiest: Option<&str>) -> Option<String> {
-    let cores = other?;
-    (cores > MAX_OTHER_CORES).then(|| {
-        log(&format!("    other processes used {cores:.2} cores (limit {MAX_OTHER_CORES}); busiest: {}", busiest.unwrap_or("none")));
-        format!("background_load_{cores:.1}_cores")
+/// Whether other processes used more than the run's limit (quiet baseline plus `--max-extra-cores`) over a window.
+fn over_limit(opts: &Options, load: &WindowLoad) -> bool {
+    load.other_cpu_ms > opts.other_cores_limit * load.elapsed_ms + OTHER_CPU_SLACK_MS
+}
+
+fn background_load(opts: &Options, window: &str, load: Option<&WindowLoad>) -> Option<String> {
+    let load = load?;
+    over_limit(opts, load).then(|| {
+        log(&format!(
+            "    {window}: other processes used {:.2} cores (limit {:.2}); busiest: {}",
+            load.other_cores,
+            opts.other_cores_limit,
+            load.busiest.as_deref().unwrap_or("none")
+        ));
+        format!("background_load_{window}_{:.2}_cores", load.other_cores)
     })
 }
 
@@ -1013,9 +1096,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         frame_stats: None,
         foreground_fraction: None,
         activation: None,
-        other_cpu_cores: None,
-        dwm_cpu_cores: None,
-        busiest_other_process: None,
+        load: None,
         occluder: None,
         discarded_for_input: 0,
         discarded_for_background_load: 0,
@@ -1035,7 +1116,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
     let mut occluded = false;
     let mut max_occ: f64 = 0.0;
     let mut foreground = ForegroundTally::default();
-    let mut activator = Activator::new(opts);
+    let mut activator = Activator::new();
     let mut other = OtherLoad::default();
     let display_off_before = win::display_off_count();
     let mut last_poll = Instant::now();
@@ -1054,9 +1135,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
             } else if name == "update_end" {
                 sample.cpu_ms = Some(job.cpu_ms() - cpu_start);
                 sample.megacycles = Some(win::process_cycles(&job.pids()).saturating_sub(cycles_start) as f64 / 1e6);
-                if let Some(o) = other.end(&job.pids()) {
-                    (sample.other_cpu_cores, sample.dwm_cpu_cores, sample.busiest_other_process) = (Some(o.cores), Some(o.dwm_cores), o.busiest);
-                }
+                sample.load = other.end(&job.pids());
                 active = false;
                 occluded |= ev.get("occluded").and_then(Value::as_bool) == Some(true);
                 end = Some(ev);
@@ -1066,6 +1145,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
             break;
         }
         activator.step(&job.pids());
+        other.tick(&job);
         if active && last_poll.elapsed() >= Duration::from_millis(250) {
             last_poll = Instant::now();
             let pids = job.pids();
@@ -1114,7 +1194,8 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         log(&format!("    occluded by {}", sample.occluder.as_deref().unwrap_or("(no window found)")));
         Some(format!("window_occluded_{:.0}pct", max_occ * 100.0))
     } else {
-        not_foreground(opts, sample.foreground_fraction, sample.activation.as_deref()).or_else(|| background_load(sample.other_cpu_cores, sample.busiest_other_process.as_deref()))
+        not_foreground(sample.foreground_fraction, sample.activation.as_deref())
+            .or_else(|| background_load(opts, "update", sample.load.as_ref()))
     };
     sample.aborted = sample.abort_reason.is_some();
     let _ = fs::remove_file(&events);
@@ -1139,8 +1220,12 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
         mount_dropped_first_ms: vec![],
         unmount_dropped_first_ms: vec![],
         activation: None,
+        load: None,
         discarded_for_input: 0,
+        discarded_for_background_load: 0,
     };
+    let mut other = OtherLoad::default();
+    other.begin();
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
         Ok((j, _)) => j,
         Err(e) => {
@@ -1150,15 +1235,17 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     };
     let timeout = opts.mount_reps as f64 * (opts.mount_pause_ms as f64 * 2.0 / 1000.0 + 5.0) + 30.0;
     let deadline = Instant::now() + Duration::from_secs_f64(timeout);
-    let mut activator = Activator::new(opts);
+    let mut activator = Activator::new();
     let display_off_before = win::display_off_count();
     while Instant::now() < deadline {
         if read_json_lines(&events).iter().any(|e| matches!(event_name(e), "done" | "error")) || job.exited() {
             break;
         }
         activator.step(&job.pids());
+        other.tick(&job);
         sleep_ms(20);
     }
+    sample.load = other.end(&job.pids());
     if !job.wait_all_exited(3000) {
         job.terminate();
     }
@@ -1179,7 +1266,7 @@ fn run_mount_once(spec: &AppSpec, opts: &Options, round: usize, tmp: &Path) -> M
     } else if display_went_off(display_off_before) {
         Some("display_off".to_string())
     } else {
-        None
+        background_load(opts, "mount", sample.load.as_ref())
     };
     sample.aborted = sample.abort_reason.is_some();
     let _ = fs::remove_file(&events);
@@ -1386,15 +1473,33 @@ struct AppSummary {
     /// Lowest share of polls, over the valid samples, at which the app's window was the foreground window.
     lifecycle_foreground_fraction_min: Option<f64>,
     update_foreground_fraction_min: Option<f64>,
-    /// Highest CPU, in cores, other processes (see `OtherCpu`) and dwm.exe used over a valid sample.
-    lifecycle_other_cpu_cores_max: Option<f64>,
-    update_other_cpu_cores_max: Option<f64>,
-    lifecycle_dwm_cpu_cores_max: Option<f64>,
-    update_dwm_cpu_cores_max: Option<f64>,
-    /// Lifecycle and update runs thrown away and rerun because other processes were busy.
+    /// dwm.exe's CPU over the same windows as the app's idle, scroll and update CPU, and the two added per sample.
+    idle_dwm_cpu_ms: Option<DistStats>,
+    idle_with_dwm_cpu_ms: Option<DistStats>,
+    scroll_dwm_cpu_ms: Option<DistStats>,
+    scroll_with_dwm_cpu_ms: Option<DistStats>,
+    update_dwm_cpu_per1k_ms: Option<DistStats>,
+    update_with_dwm_cpu_per1k_ms: Option<DistStats>,
+    /// Frames over 1.5x the refresh interval during the counter updates, summed over the valid samples.
+    update_over15x_count: Option<usize>,
+    /// Highest CPU, in cores, other processes (see `WindowLoad`) used over one window of a valid sample.
+    other_cores_max_startup: Option<f64>,
+    other_cores_max_idle: Option<f64>,
+    other_cores_max_scroll: Option<f64>,
+    other_cores_max_update: Option<f64>,
+    other_cores_max_mount: Option<f64>,
+    /// Highest CPU, in cores, the runner itself used over one window of a valid sample.
+    runner_cores_max: Option<f64>,
+    /// Samples thrown away and rerun because other processes were busy.
     background_load_reruns: usize,
     mount_ms: Option<DistStats>,
     unmount_ms: Option<DistStats>,
+}
+
+/// `ms` per 1,000 of the sample's counter updates.
+fn per1k(sample: &UpdateSample, ms: f64) -> Option<f64> {
+    let updates = sample.updates.filter(|&u| u > 0)?;
+    Some(ms * 1000.0 / updates as f64)
 }
 
 fn fmt_size(bytes: u64) -> String {
@@ -1415,7 +1520,7 @@ fn med(d: &Option<DistStats>, digits: usize, unit: &str) -> String {
 fn main() {
     let dpi_aware = win::set_dpi_aware();
     let root = repo_root();
-    let opts = parse_options(&root);
+    let mut opts = parse_options(&root);
     let raw_dir = opts.out_dir.join("raw");
     let _ = fs::create_dir_all(&raw_dir);
     *LOG.lock().unwrap() = fs::File::create(raw_dir.join("runner.log")).ok();
@@ -1432,37 +1537,51 @@ fn main() {
              start the run again; frame pacing and some apps' rendering change while the display is off.");
         std::process::exit(3);
     }
+    // On the test PC, a console started minimized makes its host spin one core for the whole run, which holds the CPU
+    // at a high clock and lowers every app's CPU time (spec/WINDOWS.md).
+    let console_at_start = win::console_window_state();
+    if console_at_start == "minimized" {
+        log("The runner's console window was started minimized. On the test PC the console host then keeps one core \
+             busy for the whole run, which lowers every app's measured CPU time. Start the runner from a console window \
+             that is shown (it minimizes itself once the checks pass).");
+        std::process::exit(3);
+    }
     // Grant the foreground while the runner's terminal may still be in front, before minimizing it.
-    let foreground_grant = opts.activate && win::allow_any_foreground();
-    if opts.activate && !foreground_grant {
+    let foreground_grant = win::allow_any_foreground();
+    if !foreground_grant {
         log("Windows refused AllowSetForegroundWindow(ASFW_ANY): the runner cannot give the apps the foreground, and \
-             every sample would be aborted as not_foreground. Start it from a terminal window that is in front (not \
-             minimized), or pass --no-activate to run the apps in the background without the foreground gate.");
+             every sample would be aborted as not_foreground. Start it from a console window that is in front.");
         std::process::exit(3);
     }
-    let backdrop = if opts.activate { win::open_backdrop() } else { None };
+    let backdrop = win::open_backdrop();
     let backdrop_in_front = backdrop.is_some_and(win::set_foreground);
-    if opts.activate {
+    log(&format!(
+        "Backdrop window: {}",
+        match (backdrop.is_some(), backdrop_in_front) {
+            (true, true) => "open and in front".to_string(),
+            (true, false) => format!("open, but Windows kept the foreground with {}", foreground_owner()),
+            _ => "could not be created".to_string(),
+        }
+    ));
+    // The quiet baseline: what other processes use while nothing is measured. Each window's limit is this plus
+    // `--max-extra-cores`.
+    let baseline = other_cpu_over(5000);
+    let baseline_cores = baseline.as_ref().map(|b| b.other_cores).unwrap_or(0.0);
+    if baseline_cores > MAX_BASELINE_CORES {
         log(&format!(
-            "Backdrop window: {}",
-            match (backdrop.is_some(), backdrop_in_front) {
-                (true, true) => "open and in front".to_string(),
-                (true, false) => format!("open, but Windows kept the foreground with {}", foreground_owner()),
-                _ => "could not be created".to_string(),
-            }
-        ));
-    }
-    let other_at_start = other_cpu_over(3000);
-    if let Some(o) = other_at_start.as_ref().filter(|o| o.cores > MAX_OTHER_CORES) {
-        log(&format!(
-            "Other processes kept {:.2} cores busy while the runner waited (limit {MAX_OTHER_CORES}; busiest: {}). A busy \
-             core holds the CPU at a high clock and lowers the apps' measured CPU time. Start the run again once the \
-             machine is quiet. A console window started minimized can be the cause (see spec/WINDOWS.md).",
-            o.cores,
-            o.busiest.as_deref().unwrap_or("none")
+            "Other processes kept {baseline_cores:.2} cores busy while the runner waited (limit {MAX_BASELINE_CORES}; \
+             busiest: {}). A busy core holds the CPU at a high clock and lowers the apps' measured CPU time. Start the \
+             run again once the machine is quiet.",
+            baseline.as_ref().and_then(|b| b.busiest.as_deref()).unwrap_or("none")
         ));
         std::process::exit(3);
     }
+    opts.other_cores_limit = baseline_cores + opts.max_extra_cores;
+    log(&format!(
+        "Quiet baseline: other processes use {baseline_cores:.2} cores; each measured window may use up to {:.2}",
+        opts.other_cores_limit
+    ));
+    let opts = opts;
     if win::minimize_console() {
         let default_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
@@ -1519,25 +1638,27 @@ fn main() {
             "state_at_end": Value::Null,
             "reported_off_during_run": Value::Null,
         },
+        "console_at_start": console_at_start,
         "other_processes_cpu": {
-            "cores_at_start": other_at_start.as_ref().map(|o| (o.cores * 100.0).round() / 100.0),
-            "busiest_at_start": other_at_start.as_ref().and_then(|o| o.busiest.clone()),
-            "max_cores": MAX_OTHER_CORES,
-            "excludes": "the app's job, the runner, dwm.exe (recorded separately per sample) and the idle process",
+            "baseline_cores": (baseline_cores * 1000.0).round() / 1000.0,
+            "baseline_busiest": baseline.as_ref().and_then(|b| b.busiest.clone()),
+            "max_extra_cores": opts.max_extra_cores,
+            "limit_cores": (opts.other_cores_limit * 1000.0).round() / 1000.0,
+            "slack_ms_per_window": OTHER_CPU_SLACK_MS,
+            "excludes": "the app's job, the runner and dwm.exe (both recorded separately per window) and the idle process",
         },
         "foreground": {
-            "activate_apps": opts.activate,
             "runner_granted_foreground": foreground_grant,
             "backdrop_window": backdrop.is_some(),
             "backdrop_in_front_at_start": backdrop_in_front,
-            "min_share": if opts.activate { json!(MIN_FOREGROUND_SHARE) } else { Value::Null },
+            "min_share": MIN_FOREGROUND_SHARE,
         },
         "git": { "commit": if commit.is_empty() { "uncommitted".to_string() } else { commit.clone() }, "dirty": dirty },
         "config": {
             "startup_runs": opts.startup_runs, "rounds": opts.rounds, "warmup_s": opts.warmup_s, "idle_s": opts.idle_s,
             "scroll_s": opts.scroll_s, "scroll_speed_pt_per_s": opts.scroll_speed, "cooldown_s": opts.cooldown_s,
             "update_s": opts.update_s, "mount_reps": opts.mount_reps, "mount_pause_ms": opts.mount_pause_ms,
-            "xctrace": false, "presentmon": false, "allow_occluded": opts.allow_occluded, "activate_apps": opts.activate,
+            "xctrace": false, "presentmon": false, "allow_occluded": opts.allow_occluded,
             "min_foreground_share": MIN_FOREGROUND_SHARE, "burn_ms": opts.burn_ms,
             "idle_gate_s": opts.idle_gate_s, "max_retries_for_input": opts.max_retries,
         },
@@ -1582,8 +1703,9 @@ fn main() {
         let offset = run % runnable.len().max(1);
         let order: Vec<&AppSpec> = runnable[offset..].iter().chain(runnable[..offset].iter()).copied().collect();
         for spec in order {
-            let (mut s, discarded, _) = gated(&opts, &format!("startup r{run} {}", spec.id), || run_startup_once(spec, &opts, run, &tmp));
+            let (mut s, discarded, for_load) = gated(&opts, &format!("startup r{run} {}", spec.id), || run_startup_once(spec, &opts, run, &tmp));
             s.discarded_for_input = discarded;
+            s.discarded_for_background_load = for_load;
             log(&format!(
                 "  startup r{run} {}: first_frame={} window={}{}{}",
                 spec.id,
@@ -1641,8 +1763,9 @@ fn main() {
             updates.push(upd);
 
             log(&format!("  mount r{round} {}...", spec.id));
-            let (mut mnt, discarded, _) = gated(&opts, &format!("mount r{round} {}", spec.id), || run_mount_once(spec, &opts, round, &tmp));
+            let (mut mnt, discarded, for_load) = gated(&opts, &format!("mount r{round} {}", spec.id), || run_mount_once(spec, &opts, round, &tmp));
             mnt.discarded_for_input = discarded;
+            mnt.discarded_for_background_load = for_load;
             log(&format!(
                 "    mount={} unmount={} (reps={}, drop 1st)",
                 compute_stats(&mnt.mount_dropped_first_ms).map(|d| format!("{:.1}ms", d.median)).unwrap_or("n/a".into()),
@@ -1724,12 +1847,30 @@ fn main() {
             update_valid_n: up.len(),
             lifecycle_foreground_fraction_min: lf.iter().filter_map(|s| s.foreground_fraction).reduce(f64::min),
             update_foreground_fraction_min: up.iter().filter_map(|s| s.foreground_fraction).reduce(f64::min),
-            lifecycle_other_cpu_cores_max: lf.iter().filter_map(|s| s.other_cpu_cores).reduce(f64::max),
-            update_other_cpu_cores_max: up.iter().filter_map(|s| s.other_cpu_cores).reduce(f64::max),
-            lifecycle_dwm_cpu_cores_max: lf.iter().filter_map(|s| s.dwm_cpu_cores).reduce(f64::max),
-            update_dwm_cpu_cores_max: up.iter().filter_map(|s| s.dwm_cpu_cores).reduce(f64::max),
-            background_load_reruns: lf_all.iter().map(|s| s.discarded_for_background_load).sum::<usize>()
-                + updates.iter().filter(|s| s.app == id).map(|s| s.discarded_for_background_load).sum::<usize>(),
+            idle_dwm_cpu_ms: mem(&|s| s.idle_load.as_ref().map(|l| l.dwm_cpu_ms)),
+            idle_with_dwm_cpu_ms: mem(&|s| Some(s.idle_cpu_ms? + s.idle_load.as_ref()?.dwm_cpu_ms)),
+            scroll_dwm_cpu_ms: mem(&|s| s.scroll_load.as_ref().map(|l| l.dwm_cpu_ms)),
+            scroll_with_dwm_cpu_ms: mem(&|s| Some(s.scroll_cpu_ms? + s.scroll_load.as_ref()?.dwm_cpu_ms)),
+            update_dwm_cpu_per1k_ms: compute_stats(&up.iter().filter_map(|s| per1k(s, s.load.as_ref()?.dwm_cpu_ms)).collect::<Vec<_>>()),
+            update_with_dwm_cpu_per1k_ms: compute_stats(&up.iter().filter_map(|s| per1k(s, s.cpu_ms? + s.load.as_ref()?.dwm_cpu_ms)).collect::<Vec<_>>()),
+            update_over15x_count: (!up.is_empty()).then(|| up.iter().filter_map(|s| s.frame_stats.as_ref().map(|f| f.over15x_count)).sum()),
+            other_cores_max_startup: st_ok.iter().filter_map(|s| s.load.as_ref().map(|l| l.other_cores)).reduce(f64::max),
+            other_cores_max_idle: lf.iter().filter_map(|s| s.idle_load.as_ref().map(|l| l.other_cores)).reduce(f64::max),
+            other_cores_max_scroll: lf.iter().filter_map(|s| s.scroll_load.as_ref().map(|l| l.other_cores)).reduce(f64::max),
+            other_cores_max_update: up.iter().filter_map(|s| s.load.as_ref().map(|l| l.other_cores)).reduce(f64::max),
+            other_cores_max_mount: mn.iter().filter_map(|s| s.load.as_ref().map(|l| l.other_cores)).reduce(f64::max),
+            runner_cores_max: st_ok
+                .iter()
+                .filter_map(|s| s.load.as_ref())
+                .chain(lf.iter().flat_map(|s| [s.idle_load.as_ref(), s.scroll_load.as_ref()]).flatten())
+                .chain(up.iter().filter_map(|s| s.load.as_ref()))
+                .chain(mn.iter().filter_map(|s| s.load.as_ref()))
+                .map(|l| l.runner_cores)
+                .reduce(f64::max),
+            background_load_reruns: startups.iter().filter(|s| s.app == id).map(|s| s.discarded_for_background_load).sum::<usize>()
+                + lf_all.iter().map(|s| s.discarded_for_background_load).sum::<usize>()
+                + updates.iter().filter(|s| s.app == id).map(|s| s.discarded_for_background_load).sum::<usize>()
+                + mounts.iter().filter(|s| s.app == id).map(|s| s.discarded_for_background_load).sum::<usize>(),
             mount_ms: compute_stats(&mn.iter().flat_map(|s| s.mount_dropped_first_ms.clone()).collect::<Vec<_>>()),
             unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
         });
@@ -1794,10 +1935,19 @@ fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> 
         update_valid_n: 0,
         lifecycle_foreground_fraction_min: None,
         update_foreground_fraction_min: None,
-        lifecycle_other_cpu_cores_max: None,
-        update_other_cpu_cores_max: None,
-        lifecycle_dwm_cpu_cores_max: None,
-        update_dwm_cpu_cores_max: None,
+        idle_dwm_cpu_ms: None,
+        idle_with_dwm_cpu_ms: None,
+        scroll_dwm_cpu_ms: None,
+        scroll_with_dwm_cpu_ms: None,
+        update_dwm_cpu_per1k_ms: None,
+        update_with_dwm_cpu_per1k_ms: None,
+        update_over15x_count: None,
+        other_cores_max_startup: None,
+        other_cores_max_idle: None,
+        other_cores_max_scroll: None,
+        other_cores_max_update: None,
+        other_cores_max_mount: None,
+        runner_cores_max: None,
         background_load_reruns: 0,
         mount_ms: None,
         unmount_ms: None,
@@ -1829,12 +1979,13 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
         s(&dp["state_at_start"]), s(&dp["state_after_wake_request"]), s(&dp["state_at_end"]), dp["reported_off_during_run"]
     );
     md += &format!(
-        "- **Foreground**: apps activated: `{}`, runner granted the foreground: `{}`\n",
-        meta["foreground"]["activate_apps"], meta["foreground"]["runner_granted_foreground"]
+        "- **Foreground**: runner granted the foreground: `{}`, backdrop window in front at start: `{}`; runner console at start: `{}`\n",
+        meta["foreground"]["runner_granted_foreground"], meta["foreground"]["backdrop_in_front_at_start"], s(&meta["console_at_start"])
     );
+    let oc = &meta["other_processes_cpu"];
     md += &format!(
-        "- **Other processes' CPU**: `{}` cores before the first sample (limit `{}` per sample; busiest: `{}`)\n",
-        meta["other_processes_cpu"]["cores_at_start"], meta["other_processes_cpu"]["max_cores"], s(&meta["other_processes_cpu"]["busiest_at_start"])
+        "- **Other processes' CPU**: quiet baseline `{}` cores (busiest: `{}`), limit `{}` cores per measured window (baseline + `{}`, plus `{}` ms per window)\n",
+        oc["baseline_cores"], s(&oc["baseline_busiest"]), oc["limit_cores"], oc["max_extra_cores"], oc["slack_ms_per_window"]
     );
     md += &format!("- **Git commit**: `{}`{}\n", s(&meta["git"]["commit"]), if meta["git"]["dirty"] == true { " (dirty)" } else { "" });
     md += &format!(
@@ -1926,14 +2077,14 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
             blank
         );
     }
-    md += &format!("\n## F. Visible-Tree Counter Updates (every frame for `{}` s)\n\n| App | Updates | Total CPU (ms) | CPU / 1,000 updates (ms) | p50 (ms) | p95 (ms) | p99 (ms) | n |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", opts.update_s);
+    md += &format!("\n## F. Visible-Tree Counter Updates (every frame for `{}` s)\n\nOne update per frame, so at {:.0} Hz a run that keeps up makes about {:.0}; fewer updates are missed frames.\n\n| App | Updates | Total CPU (ms) | CPU / 1,000 updates (ms) | p50 (ms) | p95 (ms) | p99 (ms) | >1.5x refresh | n |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n", opts.update_s, 1000.0 / refresh_ms, opts.update_s * 1000.0 / refresh_ms);
     for a in summaries {
         if a.unsupported {
-            md += &format!("| `{}` | _unsupported_ | — | — | — | — | — | — |\n", a.display_label);
+            md += &format!("| `{}` | _unsupported_ | — | — | — | — | — | — | — |\n", a.display_label);
             continue;
         }
         md += &format!(
-            "| `{}` | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             a.display_label,
             a.update_count_median.map(|v| format!("{v:.0}")).unwrap_or("n/a".into()),
             med(&a.update_cpu_ms, 1, ""),
@@ -1941,6 +2092,7 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
             med(&a.update_p50_ms, 2, ""),
             med(&a.update_p95_ms, 2, ""),
             med(&a.update_p99_ms, 2, ""),
+            a.update_over15x_count.map(|v| v.to_string()).unwrap_or("n/a".into()),
             a.update_valid_n
         );
     }
@@ -1952,26 +2104,44 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
             md += &format!("| `{}` | {} | {} |\n", a.display_label, fmt_dist(&a.mount_ms), fmt_dist(&a.unmount_ms));
         }
     }
-    let gate = if meta["config"]["activate_apps"] == true {
-        format!("gated: samples below {:.0}% were aborted", MIN_FOREGROUND_SHARE * 100.0)
-    } else {
-        "recorded, not gated: `--no-activate`".to_string()
-    };
+    let gate = format!("gated: samples below {:.0}% were aborted", MIN_FOREGROUND_SHARE * 100.0);
     md += &format!("\n## Foreground Window ({gate})\n\nLowest share, over the valid samples, of the 250 ms polls at which the foreground window belonged to the app.\n\n| App | Idle + scroll (D, E) | Counter updates (F) |\n| --- | ---: | ---: |\n");
     let pct = |v: Option<f64>| v.map(|f| format!("{:.0}%", f * 100.0)).unwrap_or("—".into());
     for a in summaries.iter().filter(|a| !a.unsupported) {
         md += &format!("| `{}` | {} | {} |\n", a.display_label, pct(a.lifecycle_foreground_fraction_min), pct(a.update_foreground_fraction_min));
     }
-    md += &format!("\n## CPU Outside the App (gated: samples where other processes used more than {MAX_OTHER_CORES} cores were rerun or aborted)\n\nHighest CPU, in cores, used over a valid sample by other processes (all but the app's job, the runner, dwm.exe and the idle process) and by dwm.exe, which composes the app's frames (recorded, not gated), and how many lifecycle and update runs were thrown away and rerun because other processes were busy.\n\n| App | Other, idle + scroll (D, E) | Other, updates (F) | dwm.exe, idle + scroll | dwm.exe, updates | Reruns |\n| --- | ---: | ---: | ---: | ---: | ---: |\n");
+    md += "\n## H. CPU Including dwm.exe (medians)\n\nThe app's CPU (its Job Object, as in D, E and F), the CPU dwm.exe used over the same window, and the two added per sample. dwm.exe composes every window on screen, so its CPU follows the app's rendering but is not the app's alone; the web apps compose in their own GPU process, which is inside their job.\n\n| App | Idle (30 s): app | dwm | app + dwm | Scroll (10 s): app | dwm | app + dwm | Updates per 1,000: app | dwm | app + dwm |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n";
+    let ms = |d: &Option<DistStats>| d.as_ref().map(|d| format!("{:.1}", d.median)).unwrap_or("—".into());
+    for a in summaries.iter().filter(|a| !a.unsupported) {
+        md += &format!(
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            a.display_label,
+            ms(&a.idle_cpu_ms),
+            ms(&a.idle_dwm_cpu_ms),
+            ms(&a.idle_with_dwm_cpu_ms),
+            ms(&a.scroll_cpu_ms),
+            ms(&a.scroll_dwm_cpu_ms),
+            ms(&a.scroll_with_dwm_cpu_ms),
+            ms(&a.update_cpu_per1k_ms),
+            ms(&a.update_dwm_cpu_per1k_ms),
+            ms(&a.update_with_dwm_cpu_per1k_ms)
+        );
+    }
+    md += &format!(
+        "\n## CPU Outside the App (gated per window: over `{}` cores the sample was rerun or aborted)\n\nHighest CPU, in cores, that other processes (all but the app's job, the runner, dwm.exe and the idle process) used over any one measured window of a valid sample, the runner's own highest, and how many samples were thrown away and rerun because other processes were busy. Warm-start windows are recorded, not gated: the launch itself makes Microsoft Defender scan the new processes, so every sample instead waits for 1 s of quiet just before it.\n\n| App | Warm start (not gated) | Idle (D) | Scroll (E) | Updates (F) | Mount (G) | Runner | Reruns |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+        meta["other_processes_cpu"]["limit_cores"]
+    );
     let cores = |v: Option<f64>| v.map(|c| format!("{c:.2}")).unwrap_or("—".into());
     for a in summaries.iter().filter(|a| !a.unsupported) {
         md += &format!(
-            "| `{}` | {} | {} | {} | {} | {} |\n",
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} |\n",
             a.display_label,
-            cores(a.lifecycle_other_cpu_cores_max),
-            cores(a.update_other_cpu_cores_max),
-            cores(a.lifecycle_dwm_cpu_cores_max),
-            cores(a.update_dwm_cpu_cores_max),
+            cores(a.other_cores_max_startup),
+            cores(a.other_cores_max_idle),
+            cores(a.other_cores_max_scroll),
+            cores(a.other_cores_max_update),
+            cores(a.other_cores_max_mount),
+            cores(a.runner_cores_max),
             a.background_load_reruns
         );
     }

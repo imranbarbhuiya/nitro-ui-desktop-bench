@@ -557,6 +557,26 @@ unsafe fn describe_window(window: HWND, pid: u32, bounds: RECT, points: u32, tot
 /// The console window `minimize_console` minimized, kept until `restore_console` shows it again.
 static MINIMIZED_CONSOLE: std::sync::atomic::AtomicPtr<c_void> = std::sync::atomic::AtomicPtr::new(null_mut());
 
+/// The state of the window that shows the runner's console (the Windows Terminal window when it runs in one):
+/// `none`, `hidden`, `minimized` or `shown`.
+pub fn console_window_state() -> &'static str {
+    unsafe {
+        let console = GetConsoleWindow();
+        if console.is_null() {
+            return "none";
+        }
+        let owner = GetWindow(console, GW_OWNER);
+        let window = if owner.is_null() { console } else { owner };
+        if IsIconic(window) != 0 {
+            "minimized"
+        } else if IsWindowVisible(window) == 0 {
+            "hidden"
+        } else {
+            "shown"
+        }
+    }
+}
+
 /// Minimizes the window that shows the runner's own console, without activating anything, so it cannot cover the app
 /// under test. When an app's window closes, Windows hands the foreground back to this console, and after some exits
 /// (seen after GPUI quits) the next app's window is not activated and is shown behind the console instead.
