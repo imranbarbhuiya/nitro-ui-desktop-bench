@@ -280,9 +280,46 @@ fn foreground_owner() -> String {
     }
 }
 
-/// Runs `sample` after the idle gate; reruns it (up to `max_retries` times) when input arrived while it ran.
-fn gated<T>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize) {
-    let mut discarded = 0;
+/// A sample `gated` runs.
+trait GatedSample {
+    /// Whether the sample measures the app's CPU, so other processes must be quiet while it runs.
+    const MEASURES_CPU: bool = false;
+
+    fn abort_reason(&self) -> Option<&str>;
+}
+
+/// Waits, for up to 10 minutes, until other processes use at most `MAX_OTHER_CORES` over 2 s; logs the hold.
+fn wait_for_quiet(what: &str) {
+    let deadline = Instant::now() + Duration::from_secs(600);
+    let mut held = false;
+    loop {
+        let Some(other) = other_cpu_over(2000) else { return };
+        if other.cores <= MAX_OTHER_CORES {
+            if held {
+                log(&format!("    {what}: other processes are quiet again ({:.2} cores)", other.cores));
+            }
+            return;
+        }
+        if !held {
+            log(&format!(
+                "    {what}: holding while other processes use {:.2} cores (limit {MAX_OTHER_CORES}; busiest: {})",
+                other.cores,
+                other.busiest.as_deref().unwrap_or("none")
+            ));
+            held = true;
+        }
+        if Instant::now() >= deadline {
+            log(&format!("    {what}: other processes are still busy after 10 minutes; running the sample"));
+            return;
+        }
+    }
+}
+
+/// Runs `sample` after the idle gate (and, for CPU samples, once other processes are quiet). Reruns it, up to
+/// `max_retries` times each, when input arrived while it ran or when it was aborted for background load. Returns the
+/// sample and how many runs were discarded for input and for background load.
+fn gated<T: GatedSample>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, usize, usize) {
+    let (mut for_input, mut for_load) = (0, 0);
     loop {
         wait_for_idle(opts.idle_gate_s);
         if opts.activate {
@@ -297,16 +334,25 @@ fn gated<T>(opts: &Options, what: &str, mut sample: impl FnMut() -> T) -> (T, us
                 ));
             }
         }
+        if T::MEASURES_CPU {
+            wait_for_quiet(what);
+        }
         let before = win::last_input_tick();
         let result = sample();
-        if win::last_input_tick() == before || discarded >= opts.max_retries {
-            if discarded >= opts.max_retries && win::last_input_tick() != before {
-                log(&format!("    {what}: input during the sample again; kept after {discarded} retries"));
-            }
-            return (result, discarded);
+        if win::last_input_tick() != before && for_input < opts.max_retries {
+            for_input += 1;
+            log(&format!("    {what}: someone used the PC during the sample; discarded, rerunning ({for_input})"));
+            continue;
         }
-        discarded += 1;
-        log(&format!("    {what}: someone used the PC during the sample; discarded, rerunning ({discarded})"));
+        if win::last_input_tick() != before {
+            log(&format!("    {what}: input during the sample again; kept after {for_input} retries"));
+        }
+        if result.abort_reason().is_some_and(|r| r.starts_with("background_load")) && for_load < opts.max_retries {
+            for_load += 1;
+            log(&format!("    {what}: other processes were busy during the sample; discarded, rerunning ({for_load})"));
+            continue;
+        }
+        return (result, for_input, for_load);
     }
 }
 
@@ -444,6 +490,7 @@ struct LifecycleSample {
     busiest_other_process: Option<String>,
     burn_ms: f64,
     discarded_for_input: usize,
+    discarded_for_background_load: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -471,6 +518,7 @@ struct UpdateSample {
     /// The window that covered the most grid points at the poll with the highest occlusion, if any.
     occluder: Option<String>,
     discarded_for_input: usize,
+    discarded_for_background_load: usize,
 }
 
 #[derive(Clone, Serialize)]
@@ -512,6 +560,34 @@ fn base_env(opts: &Options, mode: &str, events: &Path, out: Option<&Path>) -> Ve
 
 fn exe_path(spec: &AppSpec, opts: &Options) -> PathBuf {
     opts.apps_dir.join(spec.folder).join(spec.exe)
+}
+
+impl GatedSample for StartupSample {
+    fn abort_reason(&self) -> Option<&str> {
+        self.abort_reason.as_deref()
+    }
+}
+
+impl GatedSample for LifecycleSample {
+    const MEASURES_CPU: bool = true;
+
+    fn abort_reason(&self) -> Option<&str> {
+        self.abort_reason.as_deref()
+    }
+}
+
+impl GatedSample for UpdateSample {
+    const MEASURES_CPU: bool = true;
+
+    fn abort_reason(&self) -> Option<&str> {
+        self.abort_reason.as_deref()
+    }
+}
+
+impl GatedSample for MountSample {
+    fn abort_reason(&self) -> Option<&str> {
+        self.abort_reason.as_deref()
+    }
 }
 
 fn run_startup_once(spec: &AppSpec, opts: &Options, run_index: usize, tmp: &Path) -> StartupSample {
@@ -638,6 +714,7 @@ fn run_lifecycle_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: 
         scroll_total_blank_slots: None,
         burn_ms: opts.burn_ms,
         discarded_for_input: 0,
+        discarded_for_background_load: 0,
     };
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
         Ok((j, _)) => j,
@@ -941,6 +1018,7 @@ fn run_update_once(spec: &AppSpec, opts: &Options, round: usize, refresh_ms: f64
         busiest_other_process: None,
         occluder: None,
         discarded_for_input: 0,
+        discarded_for_background_load: 0,
     };
     let job = match Job::spawn(&exe_path(spec, opts), &env) {
         Ok((j, _)) => j,
@@ -1313,6 +1391,8 @@ struct AppSummary {
     update_other_cpu_cores_max: Option<f64>,
     lifecycle_dwm_cpu_cores_max: Option<f64>,
     update_dwm_cpu_cores_max: Option<f64>,
+    /// Lifecycle and update runs thrown away and rerun because other processes were busy.
+    background_load_reruns: usize,
     mount_ms: Option<DistStats>,
     unmount_ms: Option<DistStats>,
 }
@@ -1502,7 +1582,7 @@ fn main() {
         let offset = run % runnable.len().max(1);
         let order: Vec<&AppSpec> = runnable[offset..].iter().chain(runnable[..offset].iter()).copied().collect();
         for spec in order {
-            let (mut s, discarded) = gated(&opts, &format!("startup r{run} {}", spec.id), || run_startup_once(spec, &opts, run, &tmp));
+            let (mut s, discarded, _) = gated(&opts, &format!("startup r{run} {}", spec.id), || run_startup_once(spec, &opts, run, &tmp));
             s.discarded_for_input = discarded;
             log(&format!(
                 "  startup r{run} {}: first_frame={} window={}{}{}",
@@ -1527,8 +1607,9 @@ fn main() {
         for spec in order {
             log(&format!("  lifecycle r{round} {}...", spec.id));
             let raw_out = raw_dir.join(format!("{}-scroll-intervals-r{round}.json", spec.id));
-            let (mut life, discarded) = gated(&opts, &format!("lifecycle r{round} {}", spec.id), || run_lifecycle_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
+            let (mut life, discarded, for_load) = gated(&opts, &format!("lifecycle r{round} {}", spec.id), || run_lifecycle_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
             life.discarded_for_input = discarded;
+            life.discarded_for_background_load = for_load;
             let fs_ = life.scroll_frame_stats.as_ref();
             log(&format!(
                 "    mem={} ({} procs) idleCPU={} scrollCPU={} p50={} p99={} fps={}{}",
@@ -1546,8 +1627,9 @@ fn main() {
 
             log(&format!("  update r{round} {}...", spec.id));
             let raw_out = raw_dir.join(format!("{}-update-intervals-r{round}.json", spec.id));
-            let (mut upd, discarded) = gated(&opts, &format!("update r{round} {}", spec.id), || run_update_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
+            let (mut upd, discarded, for_load) = gated(&opts, &format!("update r{round} {}", spec.id), || run_update_once(spec, &opts, round, refresh_ms, &tmp, &raw_out));
             upd.discarded_for_input = discarded;
+            upd.discarded_for_background_load = for_load;
             log(&format!(
                 "    updates={} cpu={} cpu/1k={}{}",
                 upd.updates.unwrap_or(0),
@@ -1559,7 +1641,7 @@ fn main() {
             updates.push(upd);
 
             log(&format!("  mount r{round} {}...", spec.id));
-            let (mut mnt, discarded) = gated(&opts, &format!("mount r{round} {}", spec.id), || run_mount_once(spec, &opts, round, &tmp));
+            let (mut mnt, discarded, _) = gated(&opts, &format!("mount r{round} {}", spec.id), || run_mount_once(spec, &opts, round, &tmp));
             mnt.discarded_for_input = discarded;
             log(&format!(
                 "    mount={} unmount={} (reps={}, drop 1st)",
@@ -1646,6 +1728,8 @@ fn main() {
             update_other_cpu_cores_max: up.iter().filter_map(|s| s.other_cpu_cores).reduce(f64::max),
             lifecycle_dwm_cpu_cores_max: lf.iter().filter_map(|s| s.dwm_cpu_cores).reduce(f64::max),
             update_dwm_cpu_cores_max: up.iter().filter_map(|s| s.dwm_cpu_cores).reduce(f64::max),
+            background_load_reruns: lf_all.iter().map(|s| s.discarded_for_background_load).sum::<usize>()
+                + updates.iter().filter(|s| s.app == id).map(|s| s.discarded_for_background_load).sum::<usize>(),
             mount_ms: compute_stats(&mn.iter().flat_map(|s| s.mount_dropped_first_ms.clone()).collect::<Vec<_>>()),
             unmount_ms: compute_stats(&mn.iter().flat_map(|s| s.unmount_dropped_first_ms.clone()).collect::<Vec<_>>()),
         });
@@ -1714,6 +1798,7 @@ fn empty_summary(id: &str, reason: Option<String>, size: Option<SizeSample>) -> 
         update_other_cpu_cores_max: None,
         lifecycle_dwm_cpu_cores_max: None,
         update_dwm_cpu_cores_max: None,
+        background_load_reruns: 0,
         mount_ms: None,
         unmount_ms: None,
     }
@@ -1877,16 +1962,17 @@ fn summary_markdown(opts: &Options, meta: &Value, summaries: &[AppSummary], refr
     for a in summaries.iter().filter(|a| !a.unsupported) {
         md += &format!("| `{}` | {} | {} |\n", a.display_label, pct(a.lifecycle_foreground_fraction_min), pct(a.update_foreground_fraction_min));
     }
-    md += &format!("\n## CPU Outside the App (gated: samples where other processes used more than {MAX_OTHER_CORES} cores were aborted)\n\nHighest CPU, in cores, used over a valid sample by other processes (all but the app's job, the runner, dwm.exe and the idle process) and by dwm.exe, which composes the app's frames (recorded, not gated).\n\n| App | Other, idle + scroll (D, E) | Other, updates (F) | dwm.exe, idle + scroll | dwm.exe, updates |\n| --- | ---: | ---: | ---: | ---: |\n");
+    md += &format!("\n## CPU Outside the App (gated: samples where other processes used more than {MAX_OTHER_CORES} cores were rerun or aborted)\n\nHighest CPU, in cores, used over a valid sample by other processes (all but the app's job, the runner, dwm.exe and the idle process) and by dwm.exe, which composes the app's frames (recorded, not gated), and how many lifecycle and update runs were thrown away and rerun because other processes were busy.\n\n| App | Other, idle + scroll (D, E) | Other, updates (F) | dwm.exe, idle + scroll | dwm.exe, updates | Reruns |\n| --- | ---: | ---: | ---: | ---: | ---: |\n");
     let cores = |v: Option<f64>| v.map(|c| format!("{c:.2}")).unwrap_or("—".into());
     for a in summaries.iter().filter(|a| !a.unsupported) {
         md += &format!(
-            "| `{}` | {} | {} | {} | {} |\n",
+            "| `{}` | {} | {} | {} | {} | {} |\n",
             a.display_label,
             cores(a.lifecycle_other_cpu_cores_max),
             cores(a.update_other_cpu_cores_max),
             cores(a.lifecycle_dwm_cpu_cores_max),
-            cores(a.update_dwm_cpu_cores_max)
+            cores(a.update_dwm_cpu_cores_max),
+            a.background_load_reruns
         );
     }
     md
