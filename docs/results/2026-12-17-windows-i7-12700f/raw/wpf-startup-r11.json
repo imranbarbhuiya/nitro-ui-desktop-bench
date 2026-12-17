@@ -1,0 +1,28 @@
+{
+  "app": "wpf",
+  "runIndex": 11,
+  "droppedWarmup": false,
+  "firstFrameMs": 516.4861,
+  "cgWindowMs": 493.5889,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 11,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "load": {
+    "elapsedMs": 555.216,
+    "otherCores": 0.42213300769430273,
+    "otherCpuMs": 234.375,
+    "busiest": "MsMpEng.exe (5168): 0.17",
+    "dwmCpuMs": 31.25,
+    "dwmCores": 0.05628440102590703,
+    "runnerCores": 0.028142200512953516,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

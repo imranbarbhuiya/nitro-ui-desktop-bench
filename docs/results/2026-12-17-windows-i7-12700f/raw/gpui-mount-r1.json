@@ -1,0 +1,66 @@
+{
+  "app": "gpui",
+  "round": 1,
+  "aborted": false,
+  "abortReason": null,
+  "reps": 10,
+  "mountAllMs": [
+    55.8845,
+    52.286,
+    43.6165,
+    45.9996,
+    38.8989,
+    50.8633,
+    49.3192,
+    38.4773,
+    47.6697,
+    44.7581
+  ],
+  "unmountAllMs": [
+    17.7346,
+    27.8359,
+    15.6275,
+    25.7148,
+    18.983,
+    18.2079,
+    30.7254,
+    26.6326,
+    30.4032,
+    20.3287
+  ],
+  "mountDroppedFirstMs": [
+    52.286,
+    43.6165,
+    45.9996,
+    38.8989,
+    50.8633,
+    49.3192,
+    38.4773,
+    47.6697,
+    44.7581
+  ],
+  "unmountDroppedFirstMs": [
+    27.8359,
+    15.6275,
+    25.7148,
+    18.983,
+    18.2079,
+    30.7254,
+    26.6326,
+    30.4032,
+    20.3287
+  ],
+  "activation": "app",
+  "load": {
+    "elapsedMs": 9769.2204,
+    "otherCores": 0.2495081388480088,
+    "otherCpuMs": 2437.5,
+    "busiest": "RazerAppEngine.exe (15388): 0.05",
+    "dwmCpuMs": 781.25,
+    "dwmCores": 0.07997055732307974,
+    "runnerCores": 0.057578801272617414,
+    "polls": 38
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

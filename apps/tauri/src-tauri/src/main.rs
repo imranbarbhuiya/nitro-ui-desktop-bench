@@ -1,13 +1,20 @@
+// From the Tauri app template: release builds on Windows use the GUI subsystem, so no console window opens.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::env;
+#[cfg(target_os = "macos")]
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::{mpsc, Mutex};
+#[cfg(target_os = "macos")]
+use std::sync::mpsc;
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+#[cfg(target_os = "macos")]
 extern "C" {
     fn bench_monotonic_now_ns() -> u64;
     fn bench_force_light_appearance();
@@ -18,6 +25,21 @@ extern "C" {
         ctx: *mut c_void,
         cb: extern "C" fn(*mut c_void, c_int, c_int, c_int),
     );
+}
+
+/// QueryPerformanceCounter in nanoseconds: the Windows clock of spec/WINDOWS.md (Node's process.hrtime.bigint()).
+#[cfg(windows)]
+unsafe fn bench_monotonic_now_ns() -> u64 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn QueryPerformanceCounter(count: *mut i64) -> i32;
+        fn QueryPerformanceFrequency(frequency: *mut i64) -> i32;
+    }
+    let (mut count, mut frequency) = (0i64, 0i64);
+    QueryPerformanceCounter(&mut count);
+    QueryPerformanceFrequency(&mut frequency);
+    let (count, frequency) = (count as u128, frequency as u128);
+    (count * 1_000_000_000 / frequency) as u64
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -103,6 +125,7 @@ fn bench_write_output(state: State<'_, BenchState>, payload: Value) -> Result<()
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 extern "C" fn on_snapshot_done(ctx: *mut c_void, width: c_int, height: c_int, ok: c_int) {
     let tx = unsafe { Box::from_raw(ctx as *mut mpsc::Sender<Option<ScreenshotSize>>) };
     let val = if ok != 0 {
@@ -113,6 +136,7 @@ extern "C" fn on_snapshot_done(ctx: *mut c_void, width: c_int, height: c_int, ok
     let _ = tx.send(val);
 }
 
+#[cfg(target_os = "macos")]
 #[tauri::command]
 async fn bench_capture_screenshot(
     window: WebviewWindow,
@@ -136,6 +160,16 @@ async fn bench_capture_screenshot(
         .await
         .map_err(|e| e.to_string())?;
     Ok(result)
+}
+
+/// No snapshot on Windows: the app reports none, so `screenshot` mode emits no `screenshot_saved`.
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+async fn bench_capture_screenshot(
+    _window: WebviewWindow,
+    _path: String,
+) -> Result<Option<ScreenshotSize>, String> {
+    Ok(None)
 }
 
 #[tauri::command]
@@ -184,11 +218,22 @@ fn main() {
             out_file,
         })
         .setup(move |app| {
-            unsafe { bench_force_light_appearance() };
-            if let Some(win) = app.get_webview_window("main") {
-                if let Ok(raw) = win.ns_window() {
-                    unsafe { bench_show_window(raw, if no_activate { 1 } else { 0 }) };
-                } else {
+            #[cfg(target_os = "macos")]
+            {
+                unsafe { bench_force_light_appearance() };
+                if let Some(win) = app.get_webview_window("main") {
+                    if let Ok(raw) = win.ns_window() {
+                        unsafe { bench_show_window(raw, if no_activate { 1 } else { 0 }) };
+                    } else {
+                        let _ = win.show();
+                    }
+                }
+            }
+            // Windows: the window's light theme comes from tauri.conf.json; Tauri has no show-without-activation.
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = no_activate;
+                if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
                 }
             }

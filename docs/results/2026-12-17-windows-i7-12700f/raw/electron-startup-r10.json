@@ -1,0 +1,28 @@
+{
+  "app": "electron",
+  "runIndex": 10,
+  "droppedWarmup": false,
+  "firstFrameMs": 262.9553,
+  "cgWindowMs": 84.633,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 16,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "load": {
+    "elapsedMs": 273.0539,
+    "otherCores": 1.487801492672326,
+    "otherCpuMs": 406.25,
+    "busiest": "MsMpEng.exe (5168): 0.86",
+    "dwmCpuMs": 15.625,
+    "dwmCores": 0.057223134333550994,
+    "runnerCores": 0.17166940300065298,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

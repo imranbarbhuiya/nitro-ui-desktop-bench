@@ -288,3 +288,128 @@ All eight apps (nine reported entries, because SwiftUI reports both `List` and `
 - Rune is pre-release; results are for the pinned revision only.
 - On CI VMs, `./bench --ci` probes Rune's Metal window the same way it probes GPUI and marks it unsupported if no frame renders.
 - No `AppIcon.icns` is bundled.
+
+---
+
+# Windows
+
+The Windows apps implement the same contract as the macOS apps. [`WINDOWS.md`](WINDOWS.md) lists what Windows forces to differ (DIPs and the machine's display scale, the display's refresh rate, Segoe UI and the web bundle's font fallback, `QueryPerformanceCounter`, `dwm.exe`, no PresentMon) and how the Windows runner measures. The per-framework sections below follow the macOS layout.
+
+## Windows Shared Workload Parity
+
+- Same window (`1100 × 700` DIPs, non-resizable, light), header, 100,000 pre-generated rows (row 0 checked on every start), 64 DIP rows and 2,000-row overlay as [Shared Workload Parity](#shared-workload-parity).
+- The two .NET apps (`wpf`, `winui`) share `apps/dotnet-shared/` (data generator, environment, JSONL events, mode driver). Only the view code differs.
+- `electron` and `tauri` package the same `apps/web/dist` as on macOS. Its SHA-256 matches the macOS run's and is recorded in `meta.json`. Electron's packaging step and Tauri's build both check it.
+- Every app drives scroll, counter ticks and mount toggles itself on its own frame clock. The runner sends no input.
+
+### Windows-Specific Differences
+
+- **Refresh rate**: the test display runs at 60 Hz, so every framework is capped at about 60 fps and most frame intervals are 16.67 ms. Differences show in p95/p99, the `> 1.5x refresh` count and CPU.
+- **Tabular numerals**: WPF (`Typography.NumeralAlignment="Tabular"`), WinUI 3 (same attached property) and the web bundle (`tabular-nums`) use them; NitroUI's `Text` has no tabular-numeral prop, as on macOS.
+- **Startup is warm**, as on macOS: no file-cache flush is run.
+- **Screenshots**: Tauri and GPUI on Windows report no screenshot. Neither has an in-process capture of its WebView2 window or DirectX swap chain; the macOS apps use `WKWebView.takeSnapshot` and a `CAMetalLayer` drawable.
+- **Activation**: WinUI 3 and Tauri always activate their window when they show it. WinUI content does not load in a window shown with `AppWindow.Show(false)`, and Tauri has no show-without-activation. The other apps also activate in normal runs, so this changes nothing in a full run.
+
+## W1. WPF (`wpf`)
+
+**Sources inspected**:
+- Optimizing Performance: Controls (UI virtualization, container recycling): <https://learn.microsoft.com/dotnet/desktop/wpf/advanced/optimizing-performance-controls>
+- `VirtualizingPanel` (`IsVirtualizing`, `VirtualizationMode`, `ScrollUnit`): <https://learn.microsoft.com/dotnet/api/system.windows.controls.virtualizingpanel>
+- .NET application publishing (self-contained): <https://learn.microsoft.com/dotnet/core/deploying/>
+- ReadyToRun compilation: <https://learn.microsoft.com/dotnet/core/deploying/ready-to-run>
+- Trimming is not supported for WPF: <https://learn.microsoft.com/dotnet/core/deploying/trimming/incompatibilities>
+
+**What the docs recommend**:
+- **(a) Large lists**: an `ItemsControl` on a `VirtualizingStackPanel` with `IsVirtualizing="True"` and `VirtualizationMode="Recycling"`, keeping `ScrollViewer.CanContentScroll="True"` (turning it off disables virtualization).
+- **(b) Release builds**: `dotnet publish -c Release` for one runtime, self-contained so no installed .NET is needed, with ReadyToRun to cut JIT time at startup. WPF does not support trimming.
+- **(c) Performance**: light item templates, no per-row converters where avoidable, frozen brushes.
+
+**What we do (`apps/wpf/`)**:
+- `ListBox` with `VirtualizingPanel.IsVirtualizing="True"`, `VirtualizationMode="Recycling"`, `ScrollUnit="Pixel"` (smooth pixel offsets, as every other app scrolls) and `CanContentScroll="True"`. Containers are 64 DIPs with a plain `ContentPresenter` template (no selection chrome). Palette brushes are created once and frozen.
+- Scroll uses `ScrollViewer.ScrollToVerticalOffset` on the list's own `ScrollViewer`.
+- `dotnet publish -c Release -r win-x64 --self-contained` with `PublishReadyToRun` (.NET 10). The whole publish folder, .NET runtime included, is measured.
+- Per-monitor v2 DPI awareness in `app.manifest`.
+
+**Deviations & notes**:
+- WPF's `CompositionTarget.Rendering` is not locked to the display's refresh, so after a late frame it catches up with short intervals. See [`WINDOWS.md`](WINDOWS.md).
+- The overlay is a `ScrollViewer` holding a `StackPanel` of 2,000 `TextBlock`s, not virtualized, as the contract requires.
+
+## W2. WinUI 3 (`winui`)
+
+**Sources inspected**:
+- Optimize ListView and GridView performance (UI virtualization, `x:Bind`, `ItemsStackPanel`): <https://learn.microsoft.com/windows/uwp/debug-test-perf/optimize-gridview-and-listview>
+- ListView and GridView data virtualization: <https://learn.microsoft.com/windows/uwp/debug-test-perf/listview-and-gridview-data-optimization>
+- `{x:Bind}` markup extension: <https://learn.microsoft.com/windows/uwp/xaml-platform/x-bind-markup-extension>
+- Windows App SDK deployment guide for framework-dependent unpackaged apps: <https://learn.microsoft.com/windows/apps/windows-app-sdk/deploy-unpackaged-apps>
+- WinUI 3 project template publish profile (`Properties/PublishProfiles/win-x64.pubxml`: self-contained, ReadyToRun and trimmed outside Debug): <https://learn.microsoft.com/windows/apps/winui/winui3/create-your-first-winui3-app>
+
+**What the docs recommend**:
+- **(a) Large lists**: `ListView` with its default virtualizing `ItemsStackPanel`, a light `DataTemplate` bound with compiled `{x:Bind}`, fixed-size items, and no per-item layout work.
+- **(b) Release builds**: the template's Release publish profile: self-contained .NET, `PublishReadyToRun`, `PublishTrimmed`. Unpackaged apps use the installed Windows App Runtime by default.
+- **(c) Performance**: keep templates small, avoid `{Binding}` reflection, and keep work off the UI thread.
+
+**What we do (`apps/winui/`)**:
+- `ListView` (`SelectionMode="None"`) over the 100,000 rows with an `x:Bind` `DataTemplate`. The item container is fixed at 64 DIPs with no minimum height and no corner radius. The avatar brush comes from a static `x:Bind` function over 12 cached brushes.
+- Scroll uses `ScrollViewer.ChangeView(null, offset, null, disableAnimation: true)`.
+- Windows App SDK 2.7.2, unpackaged (`WindowsPackageType=None`), on the installed Windows App Runtime, like NitroUI. `dotnet publish -c Release` with the template's settings (self-contained, ReadyToRun, trimmed).
+
+**Deviations & notes**:
+- The window is always activated when shown (see Windows-Specific Differences).
+- The overlay is a `ScrollViewer` holding a `StackPanel` of 2,000 `TextBlock`s.
+
+## W3. NitroUI (`nitro-ui`, `nitro-ui-windows`)
+
+**Sources inspected**:
+- `nitro-ui-windows@0.0.10` README and `PARITY.md` (in the npm package).
+- `nitro-ui-renderer@0.6.1` `List` / `ListDataSource` sources and the NitroUI list guide: <https://nitro-ui.com/docs/components/list>
+
+**What the docs recommend**:
+- **(a) Large lists**: `<List>` backed by a `ListDataSource` with stable keys, a row type, fixed `height` and `estimatedItemSize`, hoisted styles and memoized sections (as on macOS).
+- **(b) Release builds**: `nitro-ui-windows build --release`: Hermes bytecode (`main.hbc`), the NitroUI framework compiled into the executable with Static Hermes, and no dev tools. The output is `windows/build/Release/`.
+- **(c) Performance**: the same React guidance as on macOS.
+
+**What we do (`apps/nitro-ui-windows/`)**:
+- `src/App.tsx` is the macOS app with two API changes. NitroUI 0.6 creates data sources with `new ListDataSource()`. `nitro-ui-desktop`'s `Button` is macOS-only, so the Mount/Unmount button and the hidden tick are views with a `TapGestureRecognizer`.
+- `windows/native/BenchHarness.cpp` is the Windows harness, the counterpart of the macOS `main.swift`. It reads the same environment variables, finds the list, the overlay and the two tap targets in the view tree, drives them on WinUI's `CompositionTarget.Rendering`, and reads row 0 back from the list's first cell.
+- Built with `bunx nitro-ui-windows build --release`. The whole `windows/build/Release/` folder is measured: executable, Windows App Runtime bootstrap DLL, `main.hbc` and assets.
+
+**Deviations & notes**:
+- `nitro-ui-windows` is maintained by the maintainer of this benchmark (see the disclosure in `README.md`). It is a preview.
+- NitroUI's Windows `List` is its own recycling list: a WinUI `ScrollViewer` scrolling a `Canvas` in which only rows in and near the viewport have cells, pooled by row type. It is not a XAML `ListView`.
+- Taps are fired in-process through the gesture recognizer (what a click or a UI Automation Invoke does), not as host input.
+- NitroUI's in-process screenshot includes the hidden 1 × 1 tick view at (-10, -10), so the PNG is 1110 × 710. The window's client area is 1100 × 700, and that is what the runner records.
+
+## W4. Electron (`electron`)
+
+Same sources and app as [section 4](#4-electron-electron), packaged with `@electron/packager --platform=win32 --arch=x64 --asar` (`apps/electron/build-windows.sh`), which checks the `app.asar` contents against `apps/web/dist` by SHA-256.
+
+Windows-only changes in `main.js`:
+- `Menu.setApplicationMenu(null)`. On Windows the default menu bar is drawn inside the window, and Electron's performance guide recommends removing the default menu when the app does not use it (<https://www.electronjs.org/docs/latest/tutorial/performance>).
+- `setContentSize(1100, 700)` after creating the window, because a non-resizable `useContentSize` window comes out 26 px too tall on Windows.
+
+## W5. Tauri 2 (`tauri`)
+
+Same sources, release profile and app as [section 5](#5-tauri-2-tauri), on the system WebView2 Runtime (Evergreen), the Tauri default on Windows (<https://v2.tauri.app/distribute/windows-installer/#webview2-installation-options>). `apps/tauri/build-windows.sh` runs `cargo build --release --locked` and checks `apps/web/dist` before and after. The measured folder is the single executable; the WebView2 Runtime is installed with Windows and is not counted, as `WKWebView` is not counted on macOS.
+
+Windows-only changes:
+- `bench_monotonic_now_ns` reads `QueryPerformanceCounter`.
+- No screenshot and no show-without-activation (see Windows-Specific Differences).
+- `icons/icon.ico`, which `tauri-build` needs on Windows, wraps the existing 32 × 32 PNG.
+
+## W6. GPUI (`gpui`, optional)
+
+Same sources, release profile and app as [section 6](#6-gpui-gpui), built with `cargo build --release --locked` (`apps/gpui/build-windows.sh`). GPUI 0.2.2's Windows platform renders with DirectX 11 and DirectWrite and builds without extra tools; `.SystemUIFont` maps to Segoe UI.
+
+Windows-only changes:
+- `src/main.rs` gates the AppKit/Metal helper calls to macOS. On Windows the clock reads `QueryPerformanceCounter`, the light, non-resizable window comes from GPUI's `WindowOptions` and the explicit colors, occlusion is checked only by the runner, and there is no screenshot (no in-process capture of GPUI's DirectX swap chain).
+- `build.rs` embeds an application manifest that asks for Common Controls 6. GPUI's Windows platform imports `TaskDialogIndirect`, which only that version exports, so without the manifest Windows refuses to start the program (`STATUS_ENTRYPOINT_NOT_FOUND`).
+- `#![cfg_attr(windows, windows_subsystem = "windows")]`, so no console window opens.
+- GPUI 0.2.2 does not declare per-monitor DPI awareness, so at display scales above 100% Windows would bitmap-scale its window. The test display runs at 100%, where this changes nothing.
+
+## W7. Not Run on Windows
+
+- **React Native for Windows** (`react-native-windows@0.85.0`, New Architecture, `cpp-app` template): the app was created as its Getting Started guide says (<https://microsoft.github.io/react-native-windows/docs/getting-started>), but `npx react-native run-windows --release` stops with `NoMSBuild: Could not find MSBuild with VCTools for Visual Studio 18.6.0 or later`. RNW 0.85 needs Visual Studio 18.6 or later with the .NET desktop, C++ desktop and UWP workloads and the Windows 11 SDK 22621 (`rnw-dependencies.ps1`). The test PC has Visual Studio 2022 Build Tools 17.14 with the C++ workload and SDK 26100 only, and RNW's dependency installer must run elevated. The benchmark does not change the machine's installed software with admin rights. Its template also packages the app as MSIX through a Windows Application Packaging project, which needs Visual Studio's MSIX packaging tools.
+- **AppKit, SwiftUI**: macOS only.
+- **Electrobun**: not attempted on Windows in this run.
+- **Rune**: not attempted on Windows in this run.
+- **Flutter**: not part of the macOS benchmark, and no Flutter SDK is installed on the test PC.

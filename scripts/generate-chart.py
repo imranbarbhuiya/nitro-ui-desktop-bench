@@ -32,6 +32,9 @@ FRIENDLY_NAMES = {
     "gpui": "GPUI",
     "rune": "Rune",
     "electrobun": "Electrobun",
+    "winui": "WinUI 3",
+    "wpf": "WPF",
+    "react-native-windows": "React Native Windows",
 }
 
 
@@ -112,6 +115,10 @@ def build_svg(
     machine = meta.get("machine", {})
     preflight = meta.get("preflight", {})
     git_info = meta.get("git", {})
+    windows = meta.get("platform") == "windows"
+    platform_name = "Windows" if windows else "macOS"
+    # Windows apps scroll in device-independent pixels (spec/WINDOWS.md), macOS apps in points.
+    dist_unit = "DIP" if windows else "pt"
 
     display_fps = int(round(float(machine.get("display_max_fps", 60) or 60)))
     refresh_ms = float(machine.get("refresh_interval_ms", 1000.0 / max(1, display_fps)))
@@ -129,10 +136,16 @@ def build_svg(
         banner_kind = "smoke"
     else:
         banner_kind = "label" if banner else None
+    # On macOS only CI VMs mark apps unsupported; a hardware run says the app was not run.
+    unsupported_text = "unsupported in CI VM" if banner_kind == "ci" or not windows else "not run (see footer)"
     if not banner and profile != "full":
         banner = (
             f"QUICK / SMOKE RUN ({profile}) — short sample durations; "
-            "not final publication numbers. Run ./bench on an idle Mac for full medians."
+            + (
+                "not final publication numbers. Run scripts/windows/run.sh full on an idle PC for full medians."
+                if windows
+                else "not final publication numbers. Run ./bench on an idle Mac for full medians."
+            )
         )
 
     has_runtime_shaders = any(is_runtime_shaders(e, meta) for e in summaries)
@@ -167,13 +180,19 @@ def build_svg(
             peak = base
         return (base, peak, "")
 
+    def with_dwm(e: dict[str, Any], key: str, v: float | None) -> float | None:
+        # Windows runs also record dwm.exe's CPU over the same windows; the faded bar is the app plus dwm.exe.
+        w = get_median(e, key) if windows else None
+        return w if (w is not None and v is not None and w > v) else None
+
     def idle_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
-        return (get_median(e, "idleCpuMs"), None, "")
+        v = get_median(e, "idleCpuMs")
+        return (v, with_dwm(e, "idleWithDwmCpuMs", v), "")
 
     def scroll_cpu_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "scrollCpuMs")
         tag = " *60Hz" if (v is not None and is_webkit_60hz(e, display_fps)) else ""
-        return (v, None, tag)
+        return (v, with_dwm(e, "scrollWithDwmCpuMs", v), tag)
 
     def scroll_p99_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "scrollP99Ms")
@@ -182,17 +201,20 @@ def build_svg(
 
     def update_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         v = get_median(e, "updateCpuPer1kMs")
-        return (v, None, "")
+        return (v, with_dwm(e, "updateWithDwmCpuPer1kMs", v), "")
 
     def mount_ext(e: dict[str, Any]) -> tuple[float | None, float | None, str]:
         return (get_median(e, "mountMs"), None, "")
+
+    has_dwm = windows and any(get_median(e, "scrollWithDwmCpuMs") is not None for e in summaries)
+    dwm_note = " · faded = + dwm.exe" if has_dwm else ""
 
     PanelDef = dict[str, Any]
     panels: list[PanelDef] = [
         {
             "key": "size",
             "title": "A. App Size (on disk)",
-            "subtitle": "Unpacked .app via du -sk · lower is better",
+            "subtitle": "Whole Release folder, on disk · lower is better" if windows else "Unpacked .app via du -sk · lower is better",
             "ext": size_ext,
             "fmt": lambda v, p, tag: f"{fmt_size_mb(v)}{tag}",
             "unit": "MB",
@@ -200,14 +222,14 @@ def build_svg(
         {
             "key": "warm_start",
             "title": "B. Warm Start (first frame)",
-            "subtitle": "posix_spawn → visible rows (run 0 dropped) · lower is better",
+            "subtitle": f"{'CreateProcess' if windows else 'posix_spawn'} → visible rows (run 0 dropped) · lower is better",
             "ext": start_ext,
             "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}",
             "unit": "ms",
         },
         {
             "key": "memory",
-            "title": "C. Memory (physical footprint)",
+            "title": "C. Memory (private working set)" if windows else "C. Memory (physical footprint)",
             "subtitle": "All owned procs · solid = baseline, faded = after-scroll · lower is better",
             "ext": mem_ext,
             "fmt": lambda v, p, tag: (
@@ -218,17 +240,17 @@ def build_svg(
         {
             "key": "idle_cpu",
             "title": "D. Idle CPU",
-            "subtitle": f"Total user+sys over {idle_s:g} s idle · lower is better",
+            "subtitle": f"Total user+sys over {idle_s:g} s idle{dwm_note} · lower is better",
             "ext": idle_ext,
-            "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}",
+            "fmt": lambda v, p, tag: f"{v:.1f} ms{tag}" + (f" (↑{p:.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
             "key": "scroll_cpu",
             "title": "E. Scroll CPU",
-            "subtitle": f"{scroll_dist:,} pt @ {scroll_speed:,} pt/s ({scroll_s:g} s) · lower is better",
+            "subtitle": f"{scroll_dist:,} {dist_unit} @ {scroll_speed:,} {dist_unit}/s ({scroll_s:g} s){dwm_note} · lower is better",
             "ext": scroll_cpu_ext,
-            "fmt": lambda v, p, tag: f"{v:.0f} ms{tag}" if v >= 100 else f"{v:.1f} ms{tag}",
+            "fmt": lambda v, p, tag: (f"{v:.0f} ms{tag}" if v >= 100 else f"{v:.1f} ms{tag}") + (f" (↑{p:.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
@@ -247,9 +269,9 @@ def build_svg(
         {
             "key": "update_cpu",
             "title": "F. Update CPU (per 1,000 ticks)",
-            "subtitle": f"Header counter tick/frame ({update_s:g} s), FPS-normalized · lower is better",
+            "subtitle": f"Header counter tick/frame ({update_s:g} s), FPS-normalized{dwm_note} · lower is better",
             "ext": update_ext,
-            "fmt": lambda v, p, tag: f"{v:,.0f} ms{tag}",
+            "fmt": lambda v, p, tag: f"{v:,.0f} ms{tag}" + (f" (↑{p:,.0f})" if p is not None else ""),
             "unit": "ms",
         },
         {
@@ -311,6 +333,11 @@ def build_svg(
         footnotes.append(
             "Unsupported apps are shown at the bottom of each panel and excluded from best-value highlighting."
         )
+        if windows and banner_kind != "ci":
+            for e in summaries:
+                reason = e.get("unsupportedReason")
+                if e.get("unsupported") and reason:
+                    footnotes.append(f"{label_for(e, meta)}: {reason}.")
     footnotes.append(
         "Lower is better in every panel. Bars are sorted lowest-to-highest per panel. NitroUI is highlighted for visual tracking across panels."
     )
@@ -339,7 +366,7 @@ def build_svg(
     parts: list[str] = []
     parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}" role="img" aria-label="macOS Desktop Framework Benchmark Chart">'
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="{platform_name} Desktop Framework Benchmark Chart">'
     )
     parts.append(
         "<defs>"
@@ -362,7 +389,7 @@ def build_svg(
     hy = outer_pad
     parts.append(
         f'<text x="{hx}" y="{hy + 26}" font-family=\'{FONT_SANS}\' font-size="24" font-weight="700" fill="{c_ink}">'
-        "macOS Desktop Framework Benchmark</text>"
+        f"{platform_name} Desktop Framework Benchmark</text>"
     )
     parts.append(
         f'<text x="{hx}" y="{hy + 47}" font-family=\'{FONT_SANS}\' font-size="13" fill="{c_sub}">'
@@ -544,7 +571,7 @@ def build_svg(
                 )
                 parts.append(
                     f'<text x="{plot_x + 8}" y="{mid_y - 0.5:.1f}" '
-                    f'font-family=\'{FONT_MONO}\' font-size="9.6" fill="{c_muted}">unsupported in CI VM</text>'
+                    f'font-family=\'{FONT_MONO}\' font-size="9.6" fill="{c_muted}">{unsupported_text}</text>'
                 )
                 continue
 
@@ -656,13 +683,24 @@ def build_svg(
     commit = git_info.get("commit", "unknown")
     dirty = " (dirty)" if git_info.get("dirty") else ""
 
-    meta_line_1 = (
-        f"Machine: {model} · {cpu} ({cores} cores, {mem_gb} GB RAM, {arch}) · "
-        f"macOS {os_ver} ({os_build}) · Display {disp} @{scale}x {display_fps} Hz"
-    )
-    meta_line_2 = (
-        f"Run: {ts} · profile={profile} · power={power} · {load_txt} · thermal={thermal} · git={commit}{dirty}"
-    )
+    if windows:
+        gpu = machine.get("gpu", "?")
+        scale_txt = f"{float(machine.get('display_scale', 1) or 1) * 100:.0f}%"
+        meta_line_1 = (
+            f"Machine: {cpu} ({cores} logical cores, {mem_gb} GB RAM) · {gpu} · "
+            f"{os_ver} ({os_build}) · Display {disp} @{scale_txt} {display_fps} Hz"
+        )
+        meta_line_2 = (
+            f"Run: {ts} · profile={profile} · power={power} · plan={preflight.get('power_plan', '?')} · git={commit}{dirty}"
+        )
+    else:
+        meta_line_1 = (
+            f"Machine: {model} · {cpu} ({cores} cores, {mem_gb} GB RAM, {arch}) · "
+            f"macOS {os_ver} ({os_build}) · Display {disp} @{scale}x {display_fps} Hz"
+        )
+        meta_line_2 = (
+            f"Run: {ts} · profile={profile} · power={power} · {load_txt} · thermal={thermal} · git={commit}{dirty}"
+        )
 
     parts.append(
         f'<text x="{outer_pad + 16}" y="{fy + 20}" font-family=\'{FONT_MONO}\' font-size="10.2" font-weight="600" fill="{c_ink}">'

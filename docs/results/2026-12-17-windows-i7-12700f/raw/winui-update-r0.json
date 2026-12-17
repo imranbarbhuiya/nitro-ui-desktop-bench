@@ -1,0 +1,38 @@
+{
+  "app": "winui",
+  "round": 0,
+  "aborted": false,
+  "abortReason": null,
+  "updates": 302,
+  "durationMs": 5013.43940000236,
+  "cpuMs": 1265.625,
+  "megacycles": 2691.170814,
+  "cpuMsPer1000Updates": 4190.811258278146,
+  "frameStats": {
+    "count": 301,
+    "p50Ms": 16.697899997234344,
+    "p95Ms": 17.129900008440018,
+    "p99Ms": 17.82990001142025,
+    "maxMs": 19.00280000269413,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.238087250014
+  },
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "load": {
+    "elapsedMs": 5015.7047999999995,
+    "otherCores": 0.23364114251699983,
+    "otherCpuMs": 1171.875,
+    "busiest": "System (4): 0.04",
+    "dwmCpuMs": 828.125,
+    "dwmCores": 0.16510640737867988,
+    "runnerCores": 0.062304304671199955,
+    "polls": 20
+  },
+  "occluder": null,
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

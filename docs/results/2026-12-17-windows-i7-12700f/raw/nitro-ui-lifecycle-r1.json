@@ -1,0 +1,109 @@
+{
+  "app": "nitro-ui",
+  "round": 1,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "occluder": null,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 107917312,
+    "totalWorkingSetBytes": 179269632,
+    "totalPrivateCommitBytes": 164823040,
+    "processes": [
+      {
+        "pid": 24156,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 179269632,
+        "privateWorkingSetBytes": 107917312,
+        "privateCommitBytes": 164823040
+      }
+    ],
+    "dwmWorkingSetBytes": 104681472
+  },
+  "memAfterScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 109559808,
+    "totalWorkingSetBytes": 181231616,
+    "totalPrivateCommitBytes": 167985152,
+    "processes": [
+      {
+        "pid": 24156,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 181231616,
+        "privateWorkingSetBytes": 109559808,
+        "privateCommitBytes": 167985152
+      }
+    ],
+    "dwmWorkingSetBytes": 104226816
+  },
+  "memPostScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 109510656,
+    "totalWorkingSetBytes": 181198848,
+    "totalPrivateCommitBytes": 167895040,
+    "processes": [
+      {
+        "pid": 24156,
+        "name": "BenchNitroUI.exe",
+        "workingSetBytes": 181198848,
+        "privateWorkingSetBytes": 109510656,
+        "privateCommitBytes": 167895040
+      }
+    ],
+    "dwmWorkingSetBytes": 104181760
+  },
+  "dwmBaselineWorkingSetBytes": 104669184,
+  "dwmDeltaAfterScrollBytes": -442368,
+  "dwmDeltaPostScrollBytes": -487424,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 46.875,
+  "idleMegacycles": 181.87488,
+  "scrollDurationMs": 10014.293099999428,
+  "scrollCpuMs": 3328.125,
+  "scrollMegacycles": 6928.732863,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 601,
+    "p50Ms": 16.67840000987053,
+    "p95Ms": 17.010800004005432,
+    "p99Ms": 17.520600005984306,
+    "maxMs": 18.02809999883175,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.114078346681744
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "idleLoad": {
+    "elapsedMs": 30018.6256,
+    "otherCores": 0.2612961067744554,
+    "otherCpuMs": 7843.75,
+    "busiest": "System (4): 0.04",
+    "dwmCpuMs": 46.875,
+    "dwmCores": 0.0015615305185724426,
+    "runnerCores": 0.06766632247147251,
+    "polls": 113
+  },
+  "scrollLoad": {
+    "elapsedMs": 10015.168,
+    "otherCores": 0.17161469483088052,
+    "otherCpuMs": 1718.75,
+    "busiest": "System (4): 0.03",
+    "dwmCpuMs": 937.5,
+    "dwmCores": 0.09360801536229847,
+    "runnerCores": 0.045243874091777596,
+    "polls": 39
+  },
+  "burnMs": 0.0,
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

@@ -1,0 +1,244 @@
+{
+  "timestamp": "2026-12-17T01:09:43Z",
+  "platform": "windows",
+  "profile": "full",
+  "apps": [
+    "winui",
+    "wpf",
+    "nitro-ui",
+    "react-native-windows",
+    "electron",
+    "tauri",
+    "gpui"
+  ],
+  "unsupported_apps": {
+    "react-native-windows": "not built: RNW 0.85 needs Visual Studio 18.6+ with the UWP workload (spec/FAIRNESS.md, W7)"
+  },
+  "web_bundle_sha256": {
+    "assets/index-CmGnbh3q.js": "723d3806df2815f2d1ed4c5ea6f9d7ca7df76004cb5cbea334a0bd26185bb3f4",
+    "assets/index-YKk8mjfo.css": "d34156d60ecca1eee6ae65d539e24646ef0b569e911ba371d733fc2240ade856",
+    "index.html": "e9fceb533719e90420c2d79828ad9eb74cc473a2b47d2a6a22e68580df54de3f"
+  },
+  "machine": {
+    "model": "MS-7D98",
+    "arch": "x86_64",
+    "cpu": "12th Gen Intel(R) Core(TM) i7-12700F",
+    "cores": 20,
+    "memory_gb": 16,
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "os_version": "Windows 11 Pro 26H2",
+    "os_build": "26300.9818",
+    "display_pixels": "1920x1080",
+    "display_logical": "1920x1080",
+    "display_scale": 1.0,
+    "display_max_fps": 60,
+    "refresh_interval_ms": 16.666666666666668
+  },
+  "runner_dpi_awareness": "per_monitor_v2",
+  "display_power": {
+    "watched": true,
+    "state_at_start": "on",
+    "state_after_wake_request": "on",
+    "state_at_end": "on",
+    "reported_off_during_run": false
+  },
+  "console_at_start": "shown",
+  "other_processes_cpu": {
+    "baseline_cores": 0.29,
+    "baseline_busiest": "RazerAppEngine.exe (15388): 0.05",
+    "max_extra_cores": 0.15,
+    "limit_cores": 0.44,
+    "slack_ms_per_window": 50.0,
+    "excludes": "the app's job, the runner and dwm.exe (both recorded separately per window) and the idle process"
+  },
+  "foreground": {
+    "runner_granted_foreground": true,
+    "backdrop_window": true,
+    "backdrop_in_front_at_start": true,
+    "min_share": 0.9
+  },
+  "git": {
+    "commit": "afb245d",
+    "dirty": false
+  },
+  "config": {
+    "startup_runs": 20,
+    "rounds": 3,
+    "warmup_s": 10.0,
+    "idle_s": 30.0,
+    "scroll_s": 10.0,
+    "scroll_speed_pt_per_s": 4000.0,
+    "cooldown_s": 10.0,
+    "update_s": 5.0,
+    "mount_reps": 10,
+    "mount_pause_ms": 400,
+    "xctrace": false,
+    "presentmon": false,
+    "allow_occluded": false,
+    "min_foreground_share": 0.9,
+    "burn_ms": 0.0,
+    "idle_gate_s": 60.0,
+    "max_retries_for_input": 3
+  },
+  "preflight": {
+    "power_source": "ac",
+    "battery_percent": null,
+    "power_plan": "Balanced",
+    "defender_realtime_protection": "True",
+    "game_mode_auto": "0",
+    "hardware_gpu_scheduling": "default",
+    "input_desktop_available": true,
+    "display_kept_awake_by_runner": true,
+    "warnings": [],
+    "note": "Recorded only: the runner changes no system setting (no Defender exclusions, no power plan change)."
+  },
+  "memory_counters": {
+    "footprint": "sum of PrivateWorkingSetSize (PROCESS_MEMORY_COUNTERS_EX2) over the app's Job Object processes",
+    "rss": "sum of WorkingSetSize over the same processes",
+    "window_server": "dwm.exe working set delta from before launch"
+  },
+  "cpu_counter": "JOBOBJECT_BASIC_ACCOUNTING_INFORMATION TotalUserTime + TotalKernelTime of the app's Job Object",
+  "host_toolchains": {
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "cargo 1.100.0 (3acc79c0c 2026-11-05)",
+    "bun": "1.4.4",
+    "node": "v26.13.1",
+    "dotnet_sdk": "10.0.405",
+    "visual_studio_build_tools": "17.14.45",
+    "windows_sdk": "10.0.26100.0",
+    "webview2_runtime": "159.0.4402.55",
+    "windows_app_runtime": "2.7.2.0",
+    "nitro_ui_windows": "0.0.10",
+    "electron": "45.6.1"
+  },
+  "versions": {
+    "toolchains": {
+      "swift": "6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
+      "xcode": "27.2 (27B52)",
+      "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+      "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
+      "bun": "1.4.5",
+      "node": "24.19.0",
+      "npm": "11.17.0"
+    },
+    "apps": {
+      "appkit": {
+        "framework": "AppKit (view-based NSTableView + NSTableCellView)",
+        "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)"
+      },
+      "swiftui-list": {
+        "framework": "SwiftUI (List, NSTableView-backed)",
+        "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)",
+        "note": "Primary list container per Apple SwiftUI documentation (SWIFTUI_IMPL=list)"
+      },
+      "swiftui-lazyvstack": {
+        "framework": "SwiftUI (ScrollView + LazyVStack)",
+        "sdk": "macOS 27.2 (target arm64-apple-macosx14.0)",
+        "note": "Lazy scrollable stack container reported alongside List (SWIFTUI_IMPL=lazyvstack)"
+      },
+      "nitro-ui": {
+        "nitro-ui-macos": "0.0.6",
+        "nitro-ui-desktop": "0.0.6",
+        "nitro-ui-core": "0.4.0",
+        "nitro-ui-renderer": "0.4.0",
+        "nitro-ui-cli": "0.4.0",
+        "nitro-hermes": "0.4.0",
+        "react": "19.3.0"
+      },
+      "electron": {
+        "electron": "45.6.1",
+        "@electron/packager": "20.3.1",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "@tanstack/react-virtual": "3.14.32",
+        "vite": "8.4.1",
+        "packaging": "asar=true, sandbox=true, contextIsolation=true, nodeIntegration=false, devTools=false"
+      },
+      "tauri": {
+        "tauri": "2.13.0",
+        "tauri-build": "2.8.0",
+        "wry": "0.58.2",
+        "tao": "0.38.0",
+        "web_bundle": "shared Vite 8.4.1 bundle (identical to electron and electrobun)",
+        "release_profile": "opt-level=s, lto=true, codegen-units=1, panic=abort, strip=true"
+      },
+      "gpui": {
+        "gpui": "0.2.2",
+        "default_features": "font-kit (precompiled Metal shaders; requires Xcode MetalToolchain)",
+        "optional_fallback": "runtime-shaders (opt-in via GPUI_ALLOW_RUNTIME_SHADERS=1; labeled [runtime_shaders] in output)",
+        "release_profile": "opt-level=3, lto=thin, codegen-units=1, strip=true"
+      },
+      "rune": {
+        "rune": "git dev 29f50f3dbe7c48793ef6bd0e01200bf243e7f0f7 (committed 2026-12-09 UTC; pre-release, no tags)",
+        "source": "https://github.com/anomalyco/rune",
+        "default_features": "on (metal-backend native Metal renderer, precompiled .metallib shaders)",
+        "patch_crates_io": "winit, sctk-adwaita, parley_engine, wgpu-hal, naga, accesskit_windows, accesskit_macos, accesskit_atspi_common, accesskit_unix at the same rev",
+        "build_profile": "Rune's perf profile (inherits release; opt-level=3, codegen-units=16, lto=false, debug=false, incremental=false), strip -x"
+      },
+      "electrobun": {
+        "electrobun": "2.0.8",
+        "hutch": "0.31.0",
+        "bundled_bun": "1.4.4",
+        "renderer": "native (system WKWebView, bundleCEF=false)",
+        "web_bundle": "shared Vite 8.4.1 bundle (identical to electron and tauri)",
+        "note": "stable build produces a 32.3 MB zstd self-extractor stub that expands to 92.0 MB installed .app on first launch"
+      }
+    },
+    "windows": {
+      "toolchains": {
+        "dotnet_sdk": "10.0.405",
+        "visual_studio_build_tools": "17.14 (C++ workload, Windows 11 SDK 10.0.26100)",
+        "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+        "bun": "1.4.4",
+        "node": "26.13.1"
+      },
+      "apps": {
+        "winui": {
+          "framework": "WinUI 3 (ListView, ItemsStackPanel, x:Bind)",
+          "Microsoft.WindowsAppSDK": "2.7.2",
+          "Microsoft.Windows.SDK.BuildTools": "10.0.26100.9457",
+          "target": "net10.0-windows10.0.26100.0, win-x64",
+          "packaging": "unpackaged on the installed Windows App Runtime; self-contained .NET, ReadyToRun, trimmed"
+        },
+        "wpf": {
+          "framework": "WPF (ListBox, VirtualizingStackPanel, Recycling)",
+          "target": "net10.0-windows, win-x64",
+          "packaging": "self-contained .NET, ReadyToRun (WPF does not support trimming)"
+        },
+        "nitro-ui": {
+          "nitro-ui-windows": "0.0.10",
+          "nitro-ui-core": "0.6.1",
+          "nitro-ui-renderer": "0.6.1",
+          "nitro-ui-cli": "0.6.1",
+          "react": "19.3.0",
+          "windows_app_sdk": "2.7.2",
+          "packaging": "nitro-ui-windows build --release (Hermes bytecode, Static Hermes framework); unpackaged on the installed Windows App Runtime"
+        },
+        "electron": {
+          "electron": "45.6.1",
+          "@electron/packager": "20.3.1",
+          "packaging": "--platform=win32 --arch=x64 --asar, sandbox=true, contextIsolation=true, nodeIntegration=false, devTools=false, no application menu"
+        },
+        "tauri": {
+          "tauri": "2.13.0",
+          "tauri-build": "2.8.0",
+          "wry": "0.58.2",
+          "tao": "0.38.0",
+          "webview2-com": "0.39.1",
+          "renderer": "system WebView2 Runtime (Evergreen)",
+          "release_profile": "opt-level=s, lto=true, codegen-units=1, panic=abort, strip=true"
+        },
+        "react-native-windows": {
+          "react-native-windows": "0.85.0",
+          "status": "not run: requires Visual Studio 18.6+ with the UWP workload (see spec/FAIRNESS.md W7)"
+        },
+        "gpui": {
+          "gpui": "0.2.2",
+          "renderer": "DirectX 11 + DirectWrite (GPUI's Windows platform)",
+          "release_profile": "opt-level=3, lto=thin, codegen-units=1, strip=true",
+          "manifest": "Common Controls 6 dependency (required by GPUI's TaskDialogIndirect import)"
+        }
+      }
+    }
+  }
+}

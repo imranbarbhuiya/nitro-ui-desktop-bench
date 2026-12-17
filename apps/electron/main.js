@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, nativeTheme } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -48,6 +48,14 @@ function emitEvent(payload) {
 
 let mainWindow = null
 
+const isWindows = process.platform === 'win32'
+
+if (isWindows) {
+  // Windows puts the default menu inside the window (macOS shows it in the system menu bar); Electron's performance
+  // guide says to drop it when the app does not need it.
+  Menu.setApplicationMenu(null)
+}
+
 app.whenReady().then(() => {
   nativeTheme.themeSource = 'light'
 
@@ -69,6 +77,10 @@ app.whenReady().then(() => {
     },
   })
 
+  if (isWindows) {
+    // A non-resizable window with useContentSize comes out taller than asked on Windows; set the content size again.
+    mainWindow.setContentSize(1100, 700)
+  }
   mainWindow.center()
   if (noActivate) {
     mainWindow.showInactive()

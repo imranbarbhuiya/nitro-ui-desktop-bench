@@ -1,0 +1,28 @@
+{
+  "app": "tauri",
+  "runIndex": 9,
+  "droppedWarmup": false,
+  "firstFrameMs": 326.1376,
+  "cgWindowMs": 219.1403,
+  "windowClientPx": [
+    1100,
+    700
+  ],
+  "visibleRows": 16,
+  "rowCount": 100000,
+  "row0Title": "Elena Meyer — Event Loop #0",
+  "aborted": false,
+  "abortReason": null,
+  "load": {
+    "elapsedMs": 338.06989999999996,
+    "otherCores": 1.2478928174321346,
+    "otherCpuMs": 421.875,
+    "busiest": "MsMpEng.exe (5168): 0.83",
+    "dwmCpuMs": 0.0,
+    "dwmCores": 0.0,
+    "runnerCores": 0.0,
+    "polls": 1
+  },
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

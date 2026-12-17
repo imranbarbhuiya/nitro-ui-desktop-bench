@@ -1,3 +1,6 @@
+// Release builds on Windows use the GUI subsystem, so starting the app opens no console window.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use gpui::{
     div, point, prelude::*, px, rgb, size, uniform_list, App, Application, Bounds, Context, Entity,
     FontWeight, ScrollHandle, SharedString, TitlebarOptions, UniformListScrollHandle, Window,
@@ -94,6 +97,7 @@ const CHANNEL: [&str; 16] = [
     "#docs",
 ];
 
+#[cfg(target_os = "macos")]
 extern "C" {
     fn bench_monotonic_now_ns() -> u64;
     fn bench_force_light_appearance();
@@ -105,6 +109,36 @@ extern "C" {
         out_w: *mut c_int,
         out_h: *mut c_int,
     ) -> c_int;
+}
+
+// Windows counterparts of src/macos_helper.m (spec/WINDOWS.md). The clock is QueryPerformanceCounter; GPUI's own
+// window options give the light, non-resizable window; the runner checks occlusion from outside; and there is no
+// in-process capture of GPUI's DirectX swap chain, so screenshot mode reports no screenshot.
+#[cfg(windows)]
+unsafe fn bench_monotonic_now_ns() -> u64 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn QueryPerformanceCounter(count: *mut i64) -> i32;
+        fn QueryPerformanceFrequency(frequency: *mut i64) -> i32;
+    }
+    let (mut count, mut frequency) = (0i64, 0i64);
+    QueryPerformanceCounter(&mut count);
+    QueryPerformanceFrequency(&mut frequency);
+    ((count as u128) * 1_000_000_000 / (frequency as u128)) as u64
+}
+#[cfg(windows)]
+unsafe fn bench_force_light_appearance() {}
+#[cfg(windows)]
+unsafe fn bench_order_windows_front_no_activate() {}
+#[cfg(windows)]
+unsafe fn bench_is_any_window_occluded() -> c_int {
+    0
+}
+#[cfg(windows)]
+unsafe fn bench_install_metal_capture_hook() {}
+#[cfg(windows)]
+unsafe fn bench_save_last_metal_drawable_png(_path_utf8: *const c_char, _out_w: *mut c_int, _out_h: *mut c_int) -> c_int {
+    0
 }
 
 #[inline(always)]

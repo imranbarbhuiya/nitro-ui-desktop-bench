@@ -1,0 +1,109 @@
+{
+  "app": "gpui",
+  "round": 0,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "occluder": null,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 41046016,
+    "totalWorkingSetBytes": 80605184,
+    "totalPrivateCommitBytes": 103235584,
+    "processes": [
+      {
+        "pid": 19328,
+        "name": "BenchGPUI.exe",
+        "workingSetBytes": 80605184,
+        "privateWorkingSetBytes": 41046016,
+        "privateCommitBytes": 103235584
+      }
+    ],
+    "dwmWorkingSetBytes": 104648704
+  },
+  "memAfterScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 41852928,
+    "totalWorkingSetBytes": 81473536,
+    "totalPrivateCommitBytes": 104034304,
+    "processes": [
+      {
+        "pid": 19328,
+        "name": "BenchGPUI.exe",
+        "workingSetBytes": 81473536,
+        "privateWorkingSetBytes": 41852928,
+        "privateCommitBytes": 104034304
+      }
+    ],
+    "dwmWorkingSetBytes": 104169472
+  },
+  "memPostScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 41586688,
+    "totalWorkingSetBytes": 81207296,
+    "totalPrivateCommitBytes": 103931904,
+    "processes": [
+      {
+        "pid": 19328,
+        "name": "BenchGPUI.exe",
+        "workingSetBytes": 81207296,
+        "privateWorkingSetBytes": 41586688,
+        "privateCommitBytes": 103931904
+      }
+    ],
+    "dwmWorkingSetBytes": 104144896
+  },
+  "dwmBaselineWorkingSetBytes": 104255488,
+  "dwmDeltaAfterScrollBytes": -86016,
+  "dwmDeltaPostScrollBytes": -110592,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 546.875,
+  "idleMegacycles": 945.154162,
+  "scrollDurationMs": 10012.7769,
+  "scrollCpuMs": 1640.625,
+  "scrollMegacycles": 3568.270674,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 601,
+    "p50Ms": 16.7466,
+    "p95Ms": 17.5599,
+    "p99Ms": 18.0285,
+    "maxMs": 18.4373,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.12318121259648
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "idleLoad": {
+    "elapsedMs": 30019.5121,
+    "otherCores": 0.26284987489853306,
+    "otherCpuMs": 7890.625,
+    "busiest": "System (4): 0.04",
+    "dwmCpuMs": 2875.0,
+    "dwmCores": 0.09577104352738632,
+    "runnerCores": 0.06974630343842264,
+    "polls": 113
+  },
+  "scrollLoad": {
+    "elapsedMs": 10008.8112,
+    "otherCores": 0.18577381097966958,
+    "otherCpuMs": 1859.375,
+    "busiest": "System (4): 0.05",
+    "dwmCpuMs": 1140.625,
+    "dwmCores": 0.11396208572702421,
+    "runnerCores": 0.04215036047437881,
+    "polls": 39
+  },
+  "burnMs": 0.0,
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

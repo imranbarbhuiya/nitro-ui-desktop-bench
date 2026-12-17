@@ -1,0 +1,109 @@
+{
+  "app": "winui",
+  "round": 0,
+  "aborted": false,
+  "abortReason": null,
+  "maxOcclusionFraction": 0.0,
+  "occluder": null,
+  "appReportedOccluded": false,
+  "memBaseline": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 75198464,
+    "totalWorkingSetBytes": 158507008,
+    "totalPrivateCommitBytes": 137105408,
+    "processes": [
+      {
+        "pid": 27540,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 158507008,
+        "privateWorkingSetBytes": 75198464,
+        "privateCommitBytes": 137105408
+      }
+    ],
+    "dwmWorkingSetBytes": 104665088
+  },
+  "memAfterScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 78020608,
+    "totalWorkingSetBytes": 162648064,
+    "totalPrivateCommitBytes": 138764288,
+    "processes": [
+      {
+        "pid": 27540,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 162648064,
+        "privateWorkingSetBytes": 78020608,
+        "privateCommitBytes": 138764288
+      }
+    ],
+    "dwmWorkingSetBytes": 104210432
+  },
+  "memPostScroll": {
+    "processCount": 1,
+    "totalPrivateWorkingSetBytes": 78024704,
+    "totalWorkingSetBytes": 162856960,
+    "totalPrivateCommitBytes": 138706944,
+    "processes": [
+      {
+        "pid": 27540,
+        "name": "BenchWinUI.exe",
+        "workingSetBytes": 162856960,
+        "privateWorkingSetBytes": 78024704,
+        "privateCommitBytes": 138706944
+      }
+    ],
+    "dwmWorkingSetBytes": 104165376
+  },
+  "dwmBaselineWorkingSetBytes": 104513536,
+  "dwmDeltaAfterScrollBytes": -303104,
+  "dwmDeltaPostScrollBytes": -348160,
+  "unattributedNewPids": [],
+  "idleDurationS": 30.0,
+  "idleCpuMs": 62.5,
+  "idleMegacycles": 214.527238,
+  "scrollDurationMs": 10003.405499994757,
+  "scrollCpuMs": 4156.25,
+  "scrollMegacycles": 8462.027659,
+  "scrollFinalOffset": 40000.0,
+  "scrollTargetDistance": 40000.0,
+  "scrollFrameStats": {
+    "count": 601,
+    "p50Ms": 16.691599994897842,
+    "p95Ms": 17.023499995470047,
+    "p99Ms": 17.58849999308586,
+    "maxMs": 18.382699996232983,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 0,
+    "over15xPct": 0.0,
+    "effectiveFps": 60.179505869307754
+  },
+  "scrollBlankRowsSupported": true,
+  "scrollBlankRowFrames": 0,
+  "scrollTotalBlankSlots": 0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "idleLoad": {
+    "elapsedMs": 30011.5364,
+    "otherCores": 0.2842656865777788,
+    "otherCpuMs": 8531.25,
+    "busiest": "RazerAppEngine.exe (15388): 0.04",
+    "dwmCpuMs": 15.625,
+    "dwmCores": 0.0005206331256003275,
+    "runnerCores": 0.06924420570484355,
+    "polls": 113
+  },
+  "scrollLoad": {
+    "elapsedMs": 10002.4242,
+    "otherCores": 0.17339546547126047,
+    "otherCpuMs": 1734.375,
+    "busiest": "System (4): 0.04",
+    "dwmCpuMs": 1125.0,
+    "dwmCores": 0.11247273435973652,
+    "runnerCores": 0.06092273111152395,
+    "polls": 39
+  },
+  "burnMs": 0.0,
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}

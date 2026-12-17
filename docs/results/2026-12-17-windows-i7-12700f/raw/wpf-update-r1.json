@@ -1,0 +1,38 @@
+{
+  "app": "wpf",
+  "round": 1,
+  "aborted": false,
+  "abortReason": null,
+  "updates": 288,
+  "durationMs": 5010.915099993348,
+  "cpuMs": 1515.625,
+  "megacycles": 3241.303943,
+  "cpuMsPer1000Updates": 5262.586805555556,
+  "frameStats": {
+    "count": 287,
+    "p50Ms": 16.764400005340576,
+    "p95Ms": 18.926310002803806,
+    "p99Ms": 47.37863199621438,
+    "maxMs": 49.455300003290176,
+    "refreshIntervalMs": 16.666666666666668,
+    "threshold15xMs": 25.0,
+    "over15xCount": 13,
+    "over15xPct": 4.529616724738676,
+    "effectiveFps": 57.474531947344765
+  },
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "load": {
+    "elapsedMs": 5032.4963,
+    "otherCores": 0.2359663930602393,
+    "otherCpuMs": 1187.5,
+    "busiest": "System (4): 0.05",
+    "dwmCpuMs": 453.125,
+    "dwmCores": 0.09003980787824921,
+    "runnerCores": 0.03725785153582726,
+    "polls": 19
+  },
+  "occluder": null,
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
+}
