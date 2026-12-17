@@ -64,13 +64,13 @@ Individual captures:
 
 From the latest macOS results above (9 entries, lower is better):
 
-1. **`xctrace` hitch ratio: 22.5 ms/s, 9th (last).** Instruments' Animation Hitches pass counted 9 hitches while scrolling, against 6 for AppKit (10.0 ms/s), GPUI (9.2 ms/s) and Rune (10.8 ms/s), and 0 to 4 for the web shells. The runner's own frame timing for NitroUI stays at a p99 of 8.37 ms with no frame over 1.5× the refresh interval.
-2. **Warm start: 395 ms, 7th.** Rune starts in 192 ms, SwiftUI `LazyVStack` in 245 ms, AppKit in 248 ms and GPUI in 262 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (474 ms) and Electrobun (569 ms).
+1. **`xctrace` hitch ratio: 22.5 ms/s, 9th (last).** Instruments' Animation Hitches pass counted 9 hitches while scrolling, against 6 for AppKit (10.0 ms/s), GPUI (9.2 ms/s) and Rune (10.8 ms/s), and 0 to 4 for the web shells. SwiftUI `List`'s rounds (16.65 to 24.15 ms/s) reach above NitroUI's (21.65 to 22.48 ms/s), so last is not settled against it. The runner's own frame timing for NitroUI stays at a p99 of 8.37 ms with no frame over 1.5× the refresh interval.
+2. **Warm start: 395 ms, 7th.** Rune starts in 192 ms, SwiftUI `LazyVStack` in 245 ms, AppKit in 248 ms and GPUI in 262 ms. NitroUI loads Hermes and hands 100,000 list descriptors from JS to native before the first frame. It is faster than Tauri (474 ms) and Electrobun (569 ms). Its runs (367 to 438 ms) overlap Electron's (361 to 386 ms) and Tauri's (400 to 584 ms), so the place is 6th to 8th.
 3. **Memory: 107 MB, 6th.** AppKit uses 47 MB, SwiftUI `LazyVStack` 49 MB, SwiftUI `List` 71 MB, Rune 79 MB and GPUI 101 MB, for the Hermes runtime and the JS copy of the 100,000-row dataset. It stays flat while scrolling (110 MB peak, third lowest), while Rune peaks at 163 MB, GPUI at 157 MB and the web shells at 237 to 505 MB.
 4. **App size: 16.4 MB, 6th.** AppKit is 176 KB, SwiftUI 212 KB, Tauri 3.2 MB and GPUI 4.0 MB, because NitroUI bundles Hermes and the default `nitro-ui-macos create` dependencies. It is smaller than Rune (33 MB), Electrobun (92 MB) and Electron (252 MB).
-5. **Mounting 2,000 rows: 92 ms, 6th.** Electron mounts 2,000 DOM nodes in 14 ms, Rune in 23 ms, Tauri and Electrobun in 41 ms, and GPUI in 85 ms. NitroUI beats SwiftUI (230 ms) and AppKit (267 ms).
+5. **Mounting 2,000 rows: 92 ms, 6th.** Electron mounts 2,000 DOM nodes in 14 ms, Rune in 23 ms, Tauri and Electrobun in 41 ms, and GPUI in 85 ms. NitroUI beats SwiftUI (230 ms) and AppKit (267 ms). Its reps (67 to 108 ms) overlap GPUI's (67 to 88 ms) and AppKit's (100 to 322 ms), so the place is 5th to 7th.
 
-NitroUI has the lowest scroll CPU (1,265 ms, next is Rune at 1,886 ms), the lowest update CPU (728 ms per 1,000 counter updates, next is AppKit at 811 ms), the third-lowest idle CPU (9.7 ms, after SwiftUI `LazyVStack`'s 5.4 ms and AppKit's 8.8 ms), and holds 120 Hz while scrolling and updating (p99 8.37 ms).
+NitroUI has the lowest scroll CPU (1,265 ms, next is Rune at 1,886 ms), the lowest update CPU (728 ms per 1,000 counter updates, next is AppKit at 811 ms), the third-lowest median idle CPU (9.7 ms, after SwiftUI `LazyVStack`'s 5.4 ms and AppKit's 8.8 ms; its rounds, 8.8 to 9.9 ms, overlap AppKit's and SwiftUI `List`'s, so it is 2nd to 4th), and holds 120 Hz while scrolling and updating (p99 8.37 ms).
 
 ### Windows
 
