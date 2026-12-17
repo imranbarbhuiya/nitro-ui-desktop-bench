@@ -2,8 +2,8 @@
   "app": "electron",
   "runIndex": 13,
   "droppedWarmup": false,
-  "firstFrameMs": 281.651,
-  "cgWindowMs": 105.9281,
+  "firstFrameMs": 272.4561,
+  "cgWindowMs": 85.6987,
   "windowClientPx": [
     1100,
     700

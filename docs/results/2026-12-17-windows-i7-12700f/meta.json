@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-16T21:51:23Z",
+  "timestamp": "2026-12-17T00:12:27Z",
   "platform": "windows",
   "profile": "full",
   "apps": [
@@ -35,8 +35,28 @@
     "refresh_interval_ms": 16.666666666666668
   },
   "runner_dpi_awareness": "per_monitor_v2",
+  "display_power": {
+    "watched": true,
+    "state_at_start": "on",
+    "state_after_wake_request": "on",
+    "state_at_end": "on",
+    "reported_off_during_run": false
+  },
+  "other_processes_cpu": {
+    "cores_at_start": 0.36,
+    "busiest_at_start": "System (4): 0.08",
+    "max_cores": 0.75,
+    "excludes": "the app's job, the runner, dwm.exe (recorded separately per sample) and the idle process"
+  },
+  "foreground": {
+    "activate_apps": true,
+    "runner_granted_foreground": true,
+    "backdrop_window": true,
+    "backdrop_in_front_at_start": true,
+    "min_share": 0.9
+  },
   "git": {
-    "commit": "8a64685",
+    "commit": "f7d8a72",
     "dirty": false
   },
   "config": {
@@ -53,6 +73,8 @@
     "xctrace": false,
     "presentmon": false,
     "allow_occluded": false,
+    "activate_apps": true,
+    "min_foreground_share": 0.9,
     "burn_ms": 0.0,
     "idle_gate_s": 60.0,
     "max_retries_for_input": 3

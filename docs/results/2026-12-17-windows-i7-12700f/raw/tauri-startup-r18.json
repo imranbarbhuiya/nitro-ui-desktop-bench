@@ -2,8 +2,8 @@
   "app": "tauri",
   "runIndex": 18,
   "droppedWarmup": false,
-  "firstFrameMs": 416.1828,
-  "cgWindowMs": 317.9626,
+  "firstFrameMs": 310.7858,
+  "cgWindowMs": 223.6965,
   "windowClientPx": [
     1100,
     700

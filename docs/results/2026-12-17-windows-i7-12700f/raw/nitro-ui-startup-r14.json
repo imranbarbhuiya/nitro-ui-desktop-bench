@@ -2,8 +2,8 @@
   "app": "nitro-ui",
   "runIndex": 14,
   "droppedWarmup": false,
-  "firstFrameMs": 291.5929,
-  "cgWindowMs": 180.0223,
+  "firstFrameMs": 286.5483,
+  "cgWindowMs": 175.3593,
   "windowClientPx": [
     1100,
     700

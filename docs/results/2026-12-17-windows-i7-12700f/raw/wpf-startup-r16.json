@@ -2,8 +2,8 @@
   "app": "wpf",
   "runIndex": 16,
   "droppedWarmup": false,
-  "firstFrameMs": 530.191,
-  "cgWindowMs": 507.1692,
+  "firstFrameMs": 530.6704,
+  "cgWindowMs": 508.4651,
   "windowClientPx": [
     1100,
     700

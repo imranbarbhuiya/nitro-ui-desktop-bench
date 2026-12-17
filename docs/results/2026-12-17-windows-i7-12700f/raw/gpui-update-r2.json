@@ -4,22 +4,28 @@
   "aborted": false,
   "abortReason": null,
   "updates": 302,
-  "durationMs": 5016.255,
-  "cpuMs": 328.125,
-  "cpuMsPer1000Updates": 1086.5066225165563,
+  "durationMs": 5009.9269,
+  "cpuMs": 843.75,
+  "megacycles": 1535.93722,
+  "cpuMsPer1000Updates": 2793.8741721854303,
   "frameStats": {
     "count": 301,
-    "p50Ms": 16.6606,
-    "p95Ms": 16.9011,
-    "p99Ms": 17.0776,
-    "maxMs": 17.3283,
+    "p50Ms": 16.6755,
+    "p95Ms": 17.4742,
+    "p99Ms": 17.7716,
+    "maxMs": 18.0153,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
     "over15xCount": 0,
     "over15xPct": 0.0,
-    "effectiveFps": 60.20427589905218
+    "effectiveFps": 60.280320656974055
   },
-  "foregroundFraction": 0.0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "otherCpuCores": 0.2052673605131403,
+  "dwmCpuCores": 0.11818423787120201,
+  "busiestOtherProcess": "System (4): 0.07",
   "occluder": null,
-  "discardedForInput": 0
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

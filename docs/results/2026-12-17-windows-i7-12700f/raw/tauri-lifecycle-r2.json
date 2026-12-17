@@ -8,204 +8,211 @@
   "appReportedOccluded": false,
   "memBaseline": {
     "processCount": 7,
-    "totalPrivateWorkingSetBytes": 132190208,
-    "totalWorkingSetBytes": 427151360,
-    "totalPrivateCommitBytes": 232202240,
+    "totalPrivateWorkingSetBytes": 128876544,
+    "totalWorkingSetBytes": 425791488,
+    "totalPrivateCommitBytes": 227409920,
     "processes": [
       {
-        "pid": 19460,
+        "pid": 3400,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 122806272,
-        "privateWorkingSetBytes": 67047424,
-        "privateCommitBytes": 80252928
+        "workingSetBytes": 120369152,
+        "privateWorkingSetBytes": 64192512,
+        "privateCommitBytes": 77299712
       },
       {
-        "pid": 23716,
+        "pid": 1896,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 127049728,
-        "privateWorkingSetBytes": 28086272,
-        "privateCommitBytes": 38146048
+        "workingSetBytes": 126357504,
+        "privateWorkingSetBytes": 27717632,
+        "privateCommitBytes": 37785600
       },
       {
-        "pid": 3984,
+        "pid": 4728,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 72462336,
-        "privateWorkingSetBytes": 21118976,
-        "privateCommitBytes": 85450752
+        "workingSetBytes": 71995392,
+        "privateWorkingSetBytes": 20762624,
+        "privateCommitBytes": 83640320
       },
       {
-        "pid": 9336,
+        "pid": 25812,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 41308160,
-        "privateWorkingSetBytes": 7151616,
-        "privateCommitBytes": 12259328
+        "workingSetBytes": 41164800,
+        "privateWorkingSetBytes": 7008256,
+        "privateCommitBytes": 12079104
       },
       {
-        "pid": 4904,
+        "pid": 4220,
         "name": "BenchTauri.exe",
-        "workingSetBytes": 25227264,
-        "privateWorkingSetBytes": 3862528,
-        "privateCommitBytes": 5464064
+        "workingSetBytes": 27521024,
+        "privateWorkingSetBytes": 4165632,
+        "privateCommitBytes": 5857280
       },
       {
-        "pid": 9556,
+        "pid": 19092,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 24502272,
-        "privateWorkingSetBytes": 3231744,
-        "privateCommitBytes": 7860224
+        "workingSetBytes": 24588288,
+        "privateWorkingSetBytes": 3342336,
+        "privateCommitBytes": 7987200
       },
       {
-        "pid": 27608,
+        "pid": 26032,
         "name": "msedgewebview2.exe",
         "workingSetBytes": 13795328,
-        "privateWorkingSetBytes": 1691648,
-        "privateCommitBytes": 2768896
+        "privateWorkingSetBytes": 1687552,
+        "privateCommitBytes": 2760704
       }
     ],
-    "dwmWorkingSetBytes": 103800832
+    "dwmWorkingSetBytes": 104280064
   },
   "memAfterScroll": {
     "processCount": 7,
-    "totalPrivateWorkingSetBytes": 151392256,
-    "totalWorkingSetBytes": 442634240,
-    "totalPrivateCommitBytes": 251097088,
+    "totalPrivateWorkingSetBytes": 148074496,
+    "totalWorkingSetBytes": 441413632,
+    "totalPrivateCommitBytes": 248115200,
     "processes": [
       {
-        "pid": 19460,
+        "pid": 3400,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 141500416,
-        "privateWorkingSetBytes": 83828736,
-        "privateCommitBytes": 96473088
+        "workingSetBytes": 138940416,
+        "privateWorkingSetBytes": 80723968,
+        "privateCommitBytes": 93913088
       },
       {
-        "pid": 23716,
+        "pid": 1896,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 125083648,
-        "privateWorkingSetBytes": 28266496,
-        "privateCommitBytes": 38244352
+        "workingSetBytes": 124366848,
+        "privateWorkingSetBytes": 27852800,
+        "privateCommitBytes": 37834752
       },
       {
-        "pid": 3984,
+        "pid": 4728,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 70569984,
-        "privateWorkingSetBytes": 22888448,
-        "privateCommitBytes": 86802432
+        "workingSetBytes": 70402048,
+        "privateWorkingSetBytes": 22773760,
+        "privateCommitBytes": 86708224
       },
       {
-        "pid": 9336,
+        "pid": 25812,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 37179392,
-        "privateWorkingSetBytes": 7049216,
-        "privateCommitBytes": 12115968
+        "workingSetBytes": 37064704,
+        "privateWorkingSetBytes": 6938624,
+        "privateCommitBytes": 11976704
       },
       {
-        "pid": 4904,
+        "pid": 4220,
         "name": "BenchTauri.exe",
-        "workingSetBytes": 25296896,
-        "privateWorkingSetBytes": 3932160,
-        "privateCommitBytes": 5922816
+        "workingSetBytes": 27602944,
+        "privateWorkingSetBytes": 4247552,
+        "privateCommitBytes": 6017024
       },
       {
-        "pid": 9556,
+        "pid": 19092,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 20664320,
-        "privateWorkingSetBytes": 3231744,
-        "privateCommitBytes": 7860224
+        "workingSetBytes": 20750336,
+        "privateWorkingSetBytes": 3342336,
+        "privateCommitBytes": 7987200
       },
       {
-        "pid": 27608,
+        "pid": 26032,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 22339584,
+        "workingSetBytes": 22286336,
         "privateWorkingSetBytes": 2195456,
         "privateCommitBytes": 3678208
       }
     ],
-    "dwmWorkingSetBytes": 103559168
+    "dwmWorkingSetBytes": 104042496
   },
   "memPostScroll": {
     "processCount": 7,
-    "totalPrivateWorkingSetBytes": 150691840,
-    "totalWorkingSetBytes": 445513728,
-    "totalPrivateCommitBytes": 249610240,
+    "totalPrivateWorkingSetBytes": 147664896,
+    "totalWorkingSetBytes": 442642432,
+    "totalPrivateCommitBytes": 246751232,
     "processes": [
       {
-        "pid": 19460,
+        "pid": 3400,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 141680640,
-        "privateWorkingSetBytes": 83828736,
-        "privateCommitBytes": 96477184
+        "workingSetBytes": 139182080,
+        "privateWorkingSetBytes": 80744448,
+        "privateCommitBytes": 93921280
       },
       {
-        "pid": 23716,
+        "pid": 1896,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 131579904,
-        "privateWorkingSetBytes": 28913664,
-        "privateCommitBytes": 38604800
+        "workingSetBytes": 130633728,
+        "privateWorkingSetBytes": 28610560,
+        "privateCommitBytes": 38281216
       },
       {
-        "pid": 3984,
+        "pid": 4728,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 69574656,
-        "privateWorkingSetBytes": 21696512,
-        "privateCommitBytes": 85192704
+        "workingSetBytes": 69566464,
+        "privateWorkingSetBytes": 21737472,
+        "privateCommitBytes": 85254144
       },
       {
-        "pid": 9336,
+        "pid": 25812,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 40845312,
-        "privateWorkingSetBytes": 7184384,
-        "privateCommitBytes": 12300288
+        "workingSetBytes": 40185856,
+        "privateWorkingSetBytes": 7086080,
+        "privateCommitBytes": 12095488
       },
       {
-        "pid": 4904,
+        "pid": 4220,
         "name": "BenchTauri.exe",
-        "workingSetBytes": 25280512,
-        "privateWorkingSetBytes": 3915776,
-        "privateCommitBytes": 5890048
+        "workingSetBytes": 27574272,
+        "privateWorkingSetBytes": 4218880,
+        "privateCommitBytes": 5922816
       },
       {
-        "pid": 9556,
+        "pid": 19092,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 20901888,
-        "privateWorkingSetBytes": 3145728,
-        "privateCommitBytes": 7741440
+        "workingSetBytes": 21000192,
+        "privateWorkingSetBytes": 3264512,
+        "privateCommitBytes": 7876608
       },
       {
-        "pid": 27608,
+        "pid": 26032,
         "name": "msedgewebview2.exe",
-        "workingSetBytes": 15650816,
-        "privateWorkingSetBytes": 2007040,
-        "privateCommitBytes": 3403776
+        "workingSetBytes": 14499840,
+        "privateWorkingSetBytes": 2002944,
+        "privateCommitBytes": 3399680
       }
     ],
-    "dwmWorkingSetBytes": 103559168
+    "dwmWorkingSetBytes": 104042496
   },
-  "dwmBaselineWorkingSetBytes": 104062976,
-  "dwmDeltaAfterScrollBytes": -503808,
-  "dwmDeltaPostScrollBytes": -503808,
+  "dwmBaselineWorkingSetBytes": 104157184,
+  "dwmDeltaAfterScrollBytes": -114688,
+  "dwmDeltaPostScrollBytes": -114688,
   "unattributedNewPids": [],
   "idleDurationS": 30.0,
-  "idleCpuMs": 250.0,
-  "scrollDurationMs": 10002.60000000149,
-  "scrollCpuMs": 1609.375,
+  "idleCpuMs": 328.125,
+  "idleMegacycles": 782.414895,
+  "scrollDurationMs": 10005.20000000298,
+  "scrollCpuMs": 4890.625,
+  "scrollMegacycles": 9195.184242,
   "scrollFinalOffset": 40000.0,
   "scrollTargetDistance": 40000.0,
   "scrollFrameStats": {
     "count": 601,
-    "p50Ms": 16.69999999552965,
-    "p95Ms": 16.80000000447035,
-    "p99Ms": 16.899999998509884,
-    "maxMs": 21.69999999552965,
+    "p50Ms": 16.700000002980232,
+    "p95Ms": 17.200000002980232,
+    "p99Ms": 17.5,
+    "maxMs": 17.799999997019768,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
     "over15xCount": 0,
     "over15xPct": 0.0,
-    "effectiveFps": 60.18435206845324
+    "effectiveFps": 60.16871226960187
   },
   "scrollBlankRowsSupported": true,
   "scrollBlankRowFrames": 0,
   "scrollTotalBlankSlots": 0,
-  "scrollForegroundFraction": 0.0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "otherCpuCores": 0.2804094244790865,
+  "dwmCpuCores": 0.007029762730673478,
+  "busiestOtherProcess": "RazerAppEngine.exe (15388): 0.04",
   "burnMs": 0.0,
-  "discardedForInput": 0
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

@@ -2,8 +2,8 @@
   "app": "gpui",
   "runIndex": 8,
   "droppedWarmup": false,
-  "firstFrameMs": 379.0999,
-  "cgWindowMs": 362.7161,
+  "firstFrameMs": 399.376,
+  "cgWindowMs": 377.4806,
   "windowClientPx": [
     1100,
     700

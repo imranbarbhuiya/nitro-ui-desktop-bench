@@ -8,78 +8,85 @@
   "appReportedOccluded": false,
   "memBaseline": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 41930752,
-    "totalWorkingSetBytes": 79413248,
-    "totalPrivateCommitBytes": 103559168,
+    "totalPrivateWorkingSetBytes": 41865216,
+    "totalWorkingSetBytes": 81440768,
+    "totalPrivateCommitBytes": 104366080,
     "processes": [
       {
-        "pid": 24448,
+        "pid": 16652,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 79413248,
-        "privateWorkingSetBytes": 41930752,
-        "privateCommitBytes": 103559168
+        "workingSetBytes": 81440768,
+        "privateWorkingSetBytes": 41865216,
+        "privateCommitBytes": 104366080
       }
     ],
-    "dwmWorkingSetBytes": 103858176
+    "dwmWorkingSetBytes": 104460288
   },
   "memAfterScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 42639360,
-    "totalWorkingSetBytes": 80183296,
-    "totalPrivateCommitBytes": 104001536,
+    "totalPrivateWorkingSetBytes": 42291200,
+    "totalWorkingSetBytes": 81928192,
+    "totalPrivateCommitBytes": 104800256,
     "processes": [
       {
-        "pid": 24448,
+        "pid": 16652,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 80183296,
-        "privateWorkingSetBytes": 42639360,
-        "privateCommitBytes": 104001536
+        "workingSetBytes": 81928192,
+        "privateWorkingSetBytes": 42291200,
+        "privateCommitBytes": 104800256
       }
     ],
-    "dwmWorkingSetBytes": 103616512
+    "dwmWorkingSetBytes": 104099840
   },
   "memPostScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 42217472,
-    "totalWorkingSetBytes": 79761408,
-    "totalPrivateCommitBytes": 103903232,
+    "totalPrivateWorkingSetBytes": 41992192,
+    "totalWorkingSetBytes": 81629184,
+    "totalPrivateCommitBytes": 104697856,
     "processes": [
       {
-        "pid": 24448,
+        "pid": 16652,
         "name": "BenchGPUI.exe",
-        "workingSetBytes": 79761408,
-        "privateWorkingSetBytes": 42217472,
-        "privateCommitBytes": 103903232
+        "workingSetBytes": 81629184,
+        "privateWorkingSetBytes": 41992192,
+        "privateCommitBytes": 104697856
       }
     ],
-    "dwmWorkingSetBytes": 103616512
+    "dwmWorkingSetBytes": 104091648
   },
-  "dwmBaselineWorkingSetBytes": 104058880,
-  "dwmDeltaAfterScrollBytes": -442368,
-  "dwmDeltaPostScrollBytes": -442368,
+  "dwmBaselineWorkingSetBytes": 104144896,
+  "dwmDeltaAfterScrollBytes": -45056,
+  "dwmDeltaPostScrollBytes": -53248,
   "unattributedNewPids": [],
   "idleDurationS": 30.0,
-  "idleCpuMs": 62.5,
-  "scrollDurationMs": 10015.4382,
-  "scrollCpuMs": 421.875,
+  "idleCpuMs": 343.75,
+  "idleMegacycles": 1056.68701,
+  "scrollDurationMs": 10001.3425,
+  "scrollCpuMs": 1265.625,
+  "scrollMegacycles": 3338.906645,
   "scrollFinalOffset": 40000.0,
   "scrollTargetDistance": 40000.0,
   "scrollFrameStats": {
-    "count": 601,
-    "p50Ms": 16.6633,
-    "p95Ms": 16.9138,
-    "p99Ms": 17.1547,
-    "maxMs": 17.4125,
+    "count": 600,
+    "p50Ms": 16.705750000000002,
+    "p95Ms": 17.50684,
+    "p99Ms": 17.804806999999997,
+    "maxMs": 19.0505,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
     "over15xCount": 0,
     "over15xPct": 0.0,
-    "effectiveFps": 60.10720529432252
+    "effectiveFps": 60.09193265804066
   },
   "scrollBlankRowsSupported": true,
   "scrollBlankRowFrames": 0,
   "scrollTotalBlankSlots": 0,
-  "scrollForegroundFraction": 0.0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "otherCpuCores": 0.28423676855353314,
+  "dwmCpuCores": 0.09799921553150663,
+  "busiestOtherProcess": "System (4): 0.04",
   "burnMs": 0.0,
-  "discardedForInput": 0
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

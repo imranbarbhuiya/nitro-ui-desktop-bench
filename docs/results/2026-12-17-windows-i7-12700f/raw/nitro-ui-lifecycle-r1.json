@@ -8,78 +8,85 @@
   "appReportedOccluded": false,
   "memBaseline": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 108118016,
-    "totalWorkingSetBytes": 179482624,
-    "totalPrivateCommitBytes": 164835328,
+    "totalPrivateWorkingSetBytes": 107712512,
+    "totalWorkingSetBytes": 179077120,
+    "totalPrivateCommitBytes": 164581376,
     "processes": [
       {
-        "pid": 4508,
+        "pid": 25752,
         "name": "BenchNitroUI.exe",
-        "workingSetBytes": 179482624,
-        "privateWorkingSetBytes": 108118016,
-        "privateCommitBytes": 164835328
+        "workingSetBytes": 179077120,
+        "privateWorkingSetBytes": 107712512,
+        "privateCommitBytes": 164581376
       }
     ],
-    "dwmWorkingSetBytes": 103907328
+    "dwmWorkingSetBytes": 104378368
   },
   "memAfterScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 109379584,
-    "totalWorkingSetBytes": 181067776,
-    "totalPrivateCommitBytes": 167514112,
+    "totalPrivateWorkingSetBytes": 109330432,
+    "totalWorkingSetBytes": 181018624,
+    "totalPrivateCommitBytes": 167796736,
     "processes": [
       {
-        "pid": 4508,
+        "pid": 25752,
         "name": "BenchNitroUI.exe",
-        "workingSetBytes": 181067776,
-        "privateWorkingSetBytes": 109379584,
-        "privateCommitBytes": 167514112
+        "workingSetBytes": 181018624,
+        "privateWorkingSetBytes": 109330432,
+        "privateCommitBytes": 167796736
       }
     ],
-    "dwmWorkingSetBytes": 103682048
+    "dwmWorkingSetBytes": 104026112
   },
   "memPostScroll": {
     "processCount": 1,
-    "totalPrivateWorkingSetBytes": 109346816,
-    "totalWorkingSetBytes": 181047296,
-    "totalPrivateCommitBytes": 167477248,
+    "totalPrivateWorkingSetBytes": 109264896,
+    "totalWorkingSetBytes": 180965376,
+    "totalPrivateCommitBytes": 167690240,
     "processes": [
       {
-        "pid": 4508,
+        "pid": 25752,
         "name": "BenchNitroUI.exe",
-        "workingSetBytes": 181047296,
-        "privateWorkingSetBytes": 109346816,
-        "privateCommitBytes": 167477248
+        "workingSetBytes": 180965376,
+        "privateWorkingSetBytes": 109264896,
+        "privateCommitBytes": 167690240
       }
     ],
-    "dwmWorkingSetBytes": 103677952
+    "dwmWorkingSetBytes": 104022016
   },
-  "dwmBaselineWorkingSetBytes": 104108032,
-  "dwmDeltaAfterScrollBytes": -425984,
-  "dwmDeltaPostScrollBytes": -430080,
+  "dwmBaselineWorkingSetBytes": 104189952,
+  "dwmDeltaAfterScrollBytes": -163840,
+  "dwmDeltaPostScrollBytes": -167936,
   "unattributedNewPids": [],
   "idleDurationS": 30.0,
-  "idleCpuMs": 31.25,
-  "scrollDurationMs": 10014.617499999702,
-  "scrollCpuMs": 1406.25,
+  "idleCpuMs": 109.375,
+  "idleMegacycles": 187.506749,
+  "scrollDurationMs": 10009.042800009252,
+  "scrollCpuMs": 3890.625,
+  "scrollMegacycles": 7974.359786,
   "scrollFinalOffset": 40000.0,
   "scrollTargetDistance": 40000.0,
   "scrollFrameStats": {
     "count": 601,
-    "p50Ms": 16.66330000013113,
-    "p95Ms": 17.13520000129938,
-    "p99Ms": 17.258900001645088,
-    "maxMs": 17.423599995672703,
+    "p50Ms": 16.687399998307228,
+    "p95Ms": 17.02650000154972,
+    "p99Ms": 17.645099997520447,
+    "maxMs": 17.980099990963936,
     "refreshIntervalMs": 16.666666666666668,
     "threshold15xMs": 25.0,
     "over15xCount": 0,
     "over15xPct": 0.0,
-    "effectiveFps": 60.11213109237751
+    "effectiveFps": 60.1456115263533
   },
   "scrollBlankRowsSupported": true,
   "scrollBlankRowFrames": 0,
   "scrollTotalBlankSlots": 0,
-  "scrollForegroundFraction": 0.0,
+  "foregroundFraction": 1.0,
+  "activation": "app",
+  "otherCpuCores": 0.2545684078074593,
+  "dwmCpuCores": 0.03318759917735285,
+  "busiestOtherProcess": "RazerAppEngine.exe (15388): 0.04",
   "burnMs": 0.0,
-  "discardedForInput": 0
+  "discardedForInput": 0,
+  "discardedForBackgroundLoad": 0
 }

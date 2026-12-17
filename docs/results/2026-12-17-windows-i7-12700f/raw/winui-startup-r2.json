@@ -2,8 +2,8 @@
   "app": "winui",
   "runIndex": 2,
   "droppedWarmup": false,
-  "firstFrameMs": 285.284,
-  "cgWindowMs": 200.3754,
+  "firstFrameMs": 281.3113,
+  "cgWindowMs": 191.6344,
   "windowClientPx": [
     1100,
     700
